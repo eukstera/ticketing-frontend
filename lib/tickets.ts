@@ -79,6 +79,18 @@ export function closeTicketOnBehalf(ticketId: number, reason: string) {
   )
 }
 
+/**
+ * Section Heads only: soft-deletes a ticket of any status (404 = unknown or already deleted,
+ * 422 errors.reason = over 255). The reason is optional and left out when blank.
+ */
+export function deleteTicket(ticketId: number, reason?: string) {
+  const trimmed = reason?.trim()
+  return api.delete<{ success: true; message: string; result: Record<string, never> }>(
+    `/tickets/${ticketId}`,
+    trimmed ? { body: { reason: trimmed } } : undefined
+  )
+}
+
 /** Sends the requester a new confirmation email with a fresh link (the old one stops working). */
 export function resendConfirmation(ticketId: number) {
   return api.post<{ message: string; result: { confirmation: ConfirmationInfo } }>(
@@ -151,7 +163,6 @@ export function updateTicketComment(ticketId: number, commentId: number, comment
   )
 }
 
-// TODO(BE-phase2): GET /tickets/{ticket} is specified but not live yet.
 export function getTicket(ticketId: number, signal?: AbortSignal) {
   return api.get<{ result: { ticket: TicketDetail } }>(`/tickets/${ticketId}`, { signal })
 }

@@ -104,6 +104,39 @@ describe('Complete dialog (completion notes are required)', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('shows a calm "still saving" line after 5 s, keeps the button disabled and never double-submits', async () => {
+    vi.useFakeTimers()
+    try {
+      let finish: () => void = () => {}
+      onSubmit.mockImplementation(() => new Promise<void>(resolve => (finish = resolve)))
+      renderComplete()
+      type('Replaced the faulty switch.')
+      await submit()
+      expect(document.body.textContent).not.toContain('Still saving')
+
+      await act(async () => {
+        vi.advanceTimersByTime(4900)
+      })
+      expect(document.body.textContent).not.toContain('Still saving')
+
+      await act(async () => {
+        vi.advanceTimersByTime(200)
+      })
+      expect(document.body.textContent).toContain(
+        "Still saving. The requester's confirmation email is being sent; please keep this window open."
+      )
+      expect(submitButton().disabled).toBe(true)
+
+      await submit()
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+
+      await act(async () => finish())
+      expect(onClose).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows the API’s notes error under the box and stays open', async () => {
     onSubmit.mockRejectedValue(new ApiError(422, 'Invalid', { notes: ['The notes must be at least 10 characters.'] }))
     renderComplete()

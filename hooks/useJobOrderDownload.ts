@@ -12,11 +12,16 @@ const ERROR_TOAST_MS = 8_000
  * click, or the manual button during the automatic download after a take) is
  * ignored while one is running. Aborts if the page goes away.
  */
-export function useJobOrderDownload() {
+export function useJobOrderDownload({ onGone }: { onGone?: () => void } = {}) {
   const [busyId, setBusyId] = useState<number | null>(null)
   // A ref, not `busyId`: a fast double-click fires before React re-renders.
   const inFlight = useRef(false)
   const controller = useRef<AbortController | null>(null)
+  // Latest callback without changing `download`'s identity.
+  const onGoneRef = useRef(onGone)
+  useEffect(() => {
+    onGoneRef.current = onGone
+  })
 
   useEffect(() => () => controller.current?.abort(), [])
 
@@ -38,6 +43,9 @@ export function useJobOrderDownload() {
       if (result.ok) {
         const label = JOB_ORDER_FORMATS[format].short
         toast(ticketNumber ? `Job order (${label}) downloaded for ${ticketNumber}` : `Job order (${label}) downloaded`)
+      } else if (result.kind === 'error' && result.status === 404 && onGoneRef.current) {
+        // The ticket was deleted: the page says so instead of a download error.
+        onGoneRef.current()
       } else if (result.kind !== 'aborted') {
         toast(
           auto

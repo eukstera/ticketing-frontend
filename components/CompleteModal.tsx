@@ -3,6 +3,7 @@
 
 import { CheckCircle2 } from 'lucide-react'
 import ReasonDialog from '@/components/ReasonDialog'
+import { SLOW_COMPLETE_HINT, SLOW_COMPLETE_MS } from '@/lib/complete'
 import { NOTES_MAX, NOTES_MIN, NO_EMAIL_TEXT, validateNotes } from '@/lib/confirmation'
 import { btnSuccess } from '@/lib/styles'
 
@@ -63,6 +64,8 @@ export default function CompleteModal({ isOpen, ticketId, ticketNumber, requeste
       pendingLabel="Completing…"
       confirmIcon={CheckCircle2}
       failureFallback="Couldn't complete this ticket. Try again."
+      slowHint={SLOW_COMPLETE_HINT}
+      slowAfterMs={SLOW_COMPLETE_MS}
       onClose={onClose}
       onSubmit={notes => onSubmit(ticketId, notes)}
     />

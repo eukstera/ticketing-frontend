@@ -6,14 +6,14 @@
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import AdminShell from '@/components/admin/AdminShell'
-import { ADMIN_RESOURCES } from '@/lib/adminResources'
+import { ADMIN_EXTRA_PAGES, ADMIN_RESOURCES } from '@/lib/adminResources'
 
 export default function AdminIndexPage() {
   return (
     <AdminShell title="Admin" subtitle="Manage users and the lookup data the ticketing system runs on.">
       {() => (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {ADMIN_RESOURCES.map(r => (
+          {[...ADMIN_RESOURCES, ...ADMIN_EXTRA_PAGES].map(r => (
             <li key={r.slug}>
               <Link
                 href={`/admin/${r.slug}`}

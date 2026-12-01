@@ -1,6 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 import AdminResourcePage from '@/components/admin/AdminResourcePage'
+import DeletedTicketsPage from '@/components/admin/DeletedTicketsPage'
 import { ADMIN_RESOURCE_KEYS, getAdminResource } from '@/lib/adminResources'
 
 // The /admin/<resource> pages are Server Components. Props they pass to a
@@ -26,6 +27,14 @@ describe('admin pages pass only serializable props', () => {
 
     expect(element).not.toBeNull()
     expect(element!.props.resource).toBe(key)
+    expect(() => structuredClone(element!.props)).not.toThrow()
+  })
+
+  it('/admin/deleted-tickets renders DeletedTicketsPage with serializable (no) props', async () => {
+    const mod = await import('../../app/admin/deleted-tickets/page')
+    const element = findElement(mod.default(), DeletedTicketsPage)
+
+    expect(element).not.toBeNull()
     expect(() => structuredClone(element!.props)).not.toThrow()
   })
 

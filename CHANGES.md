@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-01 — Delete and restore tickets; slow Complete
+
+**Needs the API soft delete (9b431ed, live) and the mail fix (0e3f93f, live).**
+
+- **Delete a ticket** (Section Head only): a Delete button on the ticket page opens "Delete ticket <number>?" with an optional reason (max 255). On success the page goes back to Department Tickets. The ticket disappears from all lists, counts and reports; its number is never reused.
+- **Admin › Deleted tickets**: lists deleted tickets (ticket no., status at deletion, department, dates, who deleted it, reason) with search by ticket number, and restores one with its old status and dates.
+- **Deleted while open**: a 404 on the ticket page (loading it or any action) shows "This ticket was deleted or doesn't exist." with a link back; on the ticket lists an action on a deleted ticket toasts "That ticket was deleted." and refreshes.
+- **Slow Complete**: production waited for the confirmation email before answering (about 11 s against an unreachable mail server, 0.6 s with the email queued). The dialog now shows "Still saving…" after 5 s and blocks double submits. If the response is lost (network error, 502/503/504), it re-checks the ticket and treats "Pending Confirmation" as success. The real fix is server-side: TICKET_MAIL_DELIVERY=queue with the queue worker service.
+- Checked with tsc, eslint and Vitest (777 tests), and end to end on the local stack (delete → deleted page → restore).
+
 ## 2026-11-19 — Admin › Form codes
 
 **Ship with the matching API change** (form_codes table and migration, /admin/form-codes, the Job Order header drawn at download time). The FE page shows "Not available yet" until the API is deployed.

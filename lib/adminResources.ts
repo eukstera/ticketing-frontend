@@ -384,3 +384,12 @@ export function getAdminResource(slug: AdminResourceKey): AdminResource {
   if (!resource) throw new Error(`Unknown admin resource: ${slug}`)
   return resource
 }
+
+/** Admin pages with their own screen (not driven by ADMIN_RESOURCES); the /admin index lists them after the resources. */
+export const ADMIN_EXTRA_PAGES: { slug: string; title: string; description: string }[] = [
+  {
+    slug: 'deleted-tickets',
+    title: 'Deleted tickets',
+    description: 'Tickets a Section Head deleted. Restore one to put it back.',
+  },
+]

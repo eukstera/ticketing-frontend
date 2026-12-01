@@ -261,8 +261,12 @@ export const api = {
   patch: <T>(endpoint: string, body: unknown, opts?: Opts) =>
     request<T>(endpoint, { method: 'PATCH', body: JSON.stringify(body), signal: opts?.signal }),
 
-  delete: <T>(endpoint: string, opts?: Opts) =>
-    request<T>(endpoint, { method: 'DELETE', signal: opts?.signal }),
+  delete: <T>(endpoint: string, opts?: Opts & { body?: unknown }) =>
+    request<T>(endpoint, {
+      method: 'DELETE',
+      ...(opts?.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+      signal: opts?.signal,
+    }),
 
   getBlob: (endpoint: string, accept?: string, opts?: Opts) =>
     requestBlob(endpoint, {

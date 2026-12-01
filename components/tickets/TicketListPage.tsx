@@ -30,7 +30,6 @@ import { IT_DEPARTMENT_ID } from '@/lib/constants'
 import {
   getDepartmentTickets,
   getMyTickets,
-  markTicketComplete,
   closeTicketOnBehalf,
   resendConfirmation,
   assignTicket,
@@ -41,6 +40,8 @@ import {
 } from '@/lib/tickets'
 import { canPrintBlank } from '@/lib/blankJobOrder'
 import { falseAlarmEntry } from '@/lib/falseAlarm'
+import { completeTicket } from '@/lib/complete'
+import { TICKET_GONE_TOAST, isTicketGone } from '@/lib/deleteTicket'
 import { completionMessage } from '@/lib/confirmation'
 import { canDownloadJobOrder, takeThenJobOrder } from '@/lib/jobOrder'
 import type { JobOrderFormat } from '@/lib/jobOrderFormat'
@@ -95,7 +96,7 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
   const [reportModalOpen, setReportModalOpen] = useState(false)
   const [voidTicketId, setVoidTicketId] = useState<number | null>(null)
   const [printConfirmOpen, setPrintConfirmOpen] = useState(false)
-  const jobOrder = useJobOrderDownload()
+  const jobOrder = useJobOrderDownload({ onGone: ticketGone })
   const blank = usePrintBlankJobOrder()
 
   const copy = COPY[mode]
@@ -140,6 +141,12 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
     if (resolved) replaceParams(resolved)
   }, [counts, params, replaceParams])
 
+  // An action met a 404: the ticket was deleted since the list loaded.
+  function ticketGone() {
+    toast(TICKET_GONE_TOAST, 'error')
+    refresh()
+  }
+
   function refresh() {
     setReloadToken(t => t + 1)
   }
@@ -156,15 +163,16 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
   // Completing needs notes and leaves the ticket "Pending Confirmation" until the
   // requester answers. Throws on failure so the dialog stays open with the message.
   async function handleComplete(ticketId: number, notes: string) {
-    let res: Awaited<ReturnType<typeof markTicketComplete>>
+    let confirmation: Awaited<ReturnType<typeof completeTicket>>['confirmation']
     try {
-      res = await markTicketComplete(ticketId, notes)
+      confirmation = (await completeTicket(ticketId, notes)).confirmation
     } catch (err) {
       // 409: it was already completed or is waiting for confirmation; the row is stale.
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return ticketGone()
       throw err
     }
-    toast(completionMessage(res.result?.confirmation), 'success', 8000)
+    toast(completionMessage(confirmation), 'success', 8000)
     refresh()
   }
 
@@ -180,6 +188,10 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
     } catch (err) {
       console.error(err)
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) {
+        setResendTicketId(null)
+        return ticketGone()
+      }
       setResendError(getErrorMessage(err, "Couldn't resend the confirmation email."))
     } finally {
       setResending(false)
@@ -192,6 +204,7 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
       await closeTicketOnBehalf(ticketId, reason)
     } catch (err) {
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return ticketGone()
       throw err
     }
     toast("Ticket closed on the requester's behalf")
@@ -199,7 +212,12 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
   }
 
   async function handleAssignSubmit(ticketId: number, userId: number) {
-    await assignTicket(ticketId, userId)
+    try {
+      await assignTicket(ticketId, userId)
+    } catch (err) {
+      if (isTicketGone(err)) return ticketGone()
+      throw err
+    }
     refresh()
   }
 
@@ -210,6 +228,7 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
     } catch (err) {
       // 409: someone took, completed or already rejected it; the row is stale.
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return ticketGone()
       throw err
     }
     toast('Request rejected as a false alarm')
@@ -223,6 +242,7 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
     } catch (err) {
       // 409: it was already reopened or isn't a false alarm; the row is stale.
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return ticketGone()
       throw err
     }
     toast('Ticket reopened')
@@ -257,7 +277,8 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
     })
     if (!result.taken) {
       console.error(result.error)
-      toast(getErrorMessage(result.error, 'Failed to take ticket'), 'error')
+      if (isTicketGone(result.error)) toast(TICKET_GONE_TOAST, 'error')
+      else toast(getErrorMessage(result.error, 'Failed to take ticket'), 'error')
       setTakingId(null)
       refresh()
     }
@@ -283,6 +304,7 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
     } catch (err) {
       // 409: it isn't Blank anymore (filled in or rejected); the row is stale.
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return ticketGone()
       throw err
     }
     toast(`Ticket ${number ?? ''} voided`.replace('  ', ' '))
@@ -476,6 +498,10 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
         ticketId={commentsTicketId}
         onClose={() => setCommentsTicketId(null)}
         onCommentAdded={refresh}
+        onGone={() => {
+          setCommentsTicketId(null)
+          ticketGone()
+        }}
       />
 
       <CompleteModal

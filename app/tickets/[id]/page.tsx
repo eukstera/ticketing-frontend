@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, FileQuestion, Lock } from 'lucide-react'
+import { ArrowLeft, FileQuestion, Lock, Trash2 } from 'lucide-react'
 import Navbar from '@/components/NavBar'
 import AssignModal from '@/components/AssignModal'
 import ConfirmModal from '@/components/ConfirmModal'
@@ -14,6 +14,7 @@ import ConfirmationPanel from '@/components/ConfirmationPanel'
 import RequesterEmail from '@/components/ui/RequesterEmail'
 import ReopenModal from '@/components/ReopenModal'
 import VoidModal from '@/components/VoidModal'
+import DeleteTicketModal from '@/components/DeleteTicketModal'
 import ActionCell from '@/components/department-tickets/ActionCell'
 import TimelineStepper from '@/components/department-tickets/TimelineStepper'
 import CommentThread from '@/components/comments/CommentThread'
@@ -24,21 +25,23 @@ import { toast } from '@/components/Toast'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { useUser } from '@/hooks/useUser'
 import { useJobOrderDownload } from '@/hooks/useJobOrderDownload'
-import { getErrorMessage, isAbortError, isApiError } from '@/lib/api'
+import { ApiError, getErrorMessage, isAbortError, isApiError } from '@/lib/api'
 import {
   assignTicket,
   closeTicketOnBehalf,
+  deleteTicket,
   getTicket,
   markFalseAlarm,
-  markTicketComplete,
   reopenTicket,
   voidTicket,
   resendConfirmation,
   takeTicket,
 } from '@/lib/tickets'
 import { BLANK_STATUS, VOID_STATUS } from '@/lib/blankJobOrder'
+import { completeTicket } from '@/lib/complete'
+import { ALREADY_DELETED_MESSAGE, TICKET_GONE_TITLE, canDeleteTicket, isTicketGone } from '@/lib/deleteTicket'
 import { canCloseOnBehalf, canResendConfirmation, completionMessage } from '@/lib/confirmation'
-import { PRIORITY_FALLBACK, PRIORITY_STYLES, badgeBase, statusBadgeClass } from '@/lib/styles'
+import { PRIORITY_FALLBACK, PRIORITY_STYLES, badgeBase, btnDanger, btnSm, statusBadgeClass } from '@/lib/styles'
 import { formatDateTimeText, slaLabel } from '@/lib/format'
 import { canDownloadJobOrder, takeThenJobOrder } from '@/lib/jobOrder'
 import type { JobOrderFormat } from '@/lib/jobOrderFormat'
@@ -115,7 +118,10 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
   const [falseAlarmOpen, setFalseAlarmOpen] = useState(false)
   const [reopenOpen, setReopenOpen] = useState(false)
   const [voidOpen, setVoidOpen] = useState(false)
-  const jobOrder = useJobOrderDownload()
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  // An action met a 404: the ticket was deleted while this page was open.
+  const [gone, setGone] = useState(false)
+  const jobOrder = useJobOrderDownload({ onGone: () => setGone(true) })
 
   const validId = Number.isInteger(ticketId) && ticketId > 0
   const loadedNumber = state?.ticket?.ticket_number
@@ -174,14 +180,20 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
     })
     if (!result.taken) {
       console.error(result.error)
-      toast(getErrorMessage(result.error, 'Failed to take ticket'), 'error')
+      if (isTicketGone(result.error)) setGone(true)
+      else toast(getErrorMessage(result.error, 'Failed to take ticket'), 'error')
       setTaking(false)
       refresh()
     }
   }
 
   async function handleAssign(id: number, userId: number) {
-    await assignTicket(id, userId)
+    try {
+      await assignTicket(id, userId)
+    } catch (err) {
+      if (isTicketGone(err)) return setGone(true)
+      throw err
+    }
     refresh()
   }
 
@@ -192,6 +204,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
     } catch (err) {
       // 409: it was taken, completed or already rejected; show what it is now.
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return setGone(true)
       throw err
     }
     toast('Request rejected as a false alarm')
@@ -205,6 +218,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
     } catch (err) {
       // 409: it was already reopened or isn't a false alarm; show what it is now.
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return setGone(true)
       throw err
     }
     toast('Ticket reopened')
@@ -218,6 +232,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
     } catch (err) {
       // 409: it isn't Blank anymore (filled in or rejected); show what it is now.
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return setGone(true)
       throw err
     }
     toast(`Ticket ${state?.ticket?.ticket_number ?? ''} voided`.replace('  ', ' '))
@@ -227,16 +242,34 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
   // Completing needs notes and leaves the ticket "Pending Confirmation" until the
   // requester answers. Throws on failure so the dialog stays open with the message.
   async function handleComplete(id: number, notes: string) {
-    let res: Awaited<ReturnType<typeof markTicketComplete>>
+    let confirmation: Awaited<ReturnType<typeof completeTicket>>['confirmation']
     try {
-      res = await markTicketComplete(id, notes)
+      confirmation = (await completeTicket(id, notes)).confirmation
     } catch (err) {
       // 409: it was already completed or is waiting for confirmation; show what it is now.
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return setGone(true)
       throw err
     }
-    toast(completionMessage(res.result?.confirmation), 'success', 8000)
+    toast(completionMessage(confirmation), 'success', 8000)
     refresh()
+  }
+
+  // Section Heads only (the button is hidden for everyone else; the API says 403 anyway).
+  // Throws on failure so the dialog stays open and shows the message inline.
+  async function handleDelete(id: number, reason: string) {
+    try {
+      await deleteTicket(id, reason)
+    } catch (err) {
+      // 404: someone else deleted it first; reload so the page shows that.
+      if (isTicketGone(err)) {
+        refresh()
+        throw new ApiError(404, ALREADY_DELETED_MESSAGE)
+      }
+      throw err
+    }
+    toast(`Ticket ${state?.ticket?.ticket_number ?? ''} deleted`.replace('  ', ' '))
+    router.replace('/tickets')
   }
 
   async function handleConfirmResend() {
@@ -251,6 +284,10 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
     } catch (err) {
       console.error(err)
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) {
+        setResendOpen(false)
+        return setGone(true)
+      }
       setResendError(getErrorMessage(err, "Couldn't resend the confirmation email."))
     } finally {
       setResending(false)
@@ -263,6 +300,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
       await closeTicketOnBehalf(id, reason)
     } catch (err) {
       if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return setGone(true)
       throw err
     }
     toast("Ticket closed on the requester's behalf")
@@ -273,7 +311,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
 
   const ticket = state?.ticket ?? null
   const failed = !loading && state && state.error
-  const notFound = !validId || (failed && state.status === 404)
+  const notFound = !validId || gone || (failed && state.status === 404)
   const forbidden = failed && state.status === 403
 
   return (
@@ -300,7 +338,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
         {notFound ? (
           <EmptyState
             icon={FileQuestion}
-            title="Ticket not found"
+            title={TICKET_GONE_TITLE}
             description="It may have been removed, or the link is wrong."
             action={{ label: 'Back to tickets', href: '/tickets' }}
             className="rounded-xl border border-gray-200 bg-white"
@@ -346,19 +384,22 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
             }}
             onCloseOnBehalf={() => setCloseOpen(true)}
             onVoid={() => setVoidOpen(true)}
+            canDelete={canDeleteTicket(user)}
+            onDelete={() => setDeleteOpen(true)}
+            onGone={() => setGone(true)}
           />
         )}
       </main>
 
       <AssignModal
-        isOpen={assignOpen}
+        isOpen={assignOpen && !gone}
         ticketId={assignOpen ? ticketId : null}
         onClose={() => setAssignOpen(false)}
         onAssign={handleAssign}
       />
 
       <FalseAlarmModal
-        isOpen={falseAlarmOpen}
+        isOpen={falseAlarmOpen && !gone}
         ticketId={falseAlarmOpen ? ticketId : null}
         ticketNumber={ticket?.ticket_number}
         onClose={() => setFalseAlarmOpen(false)}
@@ -366,7 +407,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
       />
 
       <ReopenModal
-        isOpen={reopenOpen}
+        isOpen={reopenOpen && !gone}
         ticketId={reopenOpen ? ticketId : null}
         ticketNumber={ticket?.ticket_number}
         rejectionReason={ticket?.false_alarm?.reason}
@@ -376,15 +417,23 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
       />
 
       <VoidModal
-        isOpen={voidOpen}
+        isOpen={voidOpen && !gone}
         ticketId={voidOpen ? ticketId : null}
         ticketNumber={ticket?.ticket_number}
         onClose={() => setVoidOpen(false)}
         onSubmit={handleVoid}
       />
 
+      <DeleteTicketModal
+        isOpen={deleteOpen && !gone}
+        ticketId={deleteOpen ? ticketId : null}
+        ticketNumber={ticket?.ticket_number}
+        onClose={() => setDeleteOpen(false)}
+        onSubmit={handleDelete}
+      />
+
       <CompleteModal
-        isOpen={completeOpen}
+        isOpen={completeOpen && !gone}
         ticketId={completeOpen ? ticketId : null}
         ticketNumber={ticket?.ticket_number}
         requesterEmail={ticket?.requester_email}
@@ -393,7 +442,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
       />
 
       <ConfirmModal
-        isOpen={resendOpen}
+        isOpen={resendOpen && !gone}
         title="Resend the confirmation email?"
         message={`A new email with a fresh link goes to ${ticket?.confirmation?.requester_email ?? ticket?.requester_email ?? 'the requester'}. The link in the previous email stops working.`}
         confirmLabel="Resend email"
@@ -404,7 +453,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
       />
 
       <CloseOnBehalfModal
-        isOpen={closeOpen}
+        isOpen={closeOpen && !gone}
         ticketId={closeOpen ? ticketId : null}
         ticketNumber={ticket?.ticket_number}
         requesterEmail={ticket?.confirmation?.requester_email ?? ticket?.requester_email}
@@ -431,6 +480,9 @@ function TicketBody({
   onResend,
   onCloseOnBehalf,
   onVoid,
+  canDelete,
+  onDelete,
+  onGone,
 }: {
   ticket: TicketDetail
   refreshError: string
@@ -447,6 +499,9 @@ function TicketBody({
   onResend: () => void
   onCloseOnBehalf: () => void
   onVoid: () => void
+  canDelete: boolean
+  onDelete: () => void
+  onGone: () => void
 }) {
   const user = useUser()
   const priorityStyle = PRIORITY_STYLES[ticket.priority.level] ?? PRIORITY_FALLBACK
@@ -468,19 +523,32 @@ function TicketBody({
               {ticket.department.name} &middot; requested {formatDateTimeText(ticket.created_at)}
             </p>
           </div>
-          <ActionCell
-            ticket={toActionTicket(ticket)}
-            ticketNumber={ticket.ticket_number}
-            taking={taking}
-            onTake={onTake}
-            onAssign={onAssign}
-            onFalseAlarm={onFalseAlarm}
-            onReopen={onReopen}
-            onDownloadJo={(_id, format) => onDownloadJo(format)}
-            downloadingJo={downloadingJo}
-            onMarkComplete={onComplete}
-            onVoid={onVoid}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <ActionCell
+              ticket={toActionTicket(ticket)}
+              ticketNumber={ticket.ticket_number}
+              taking={taking}
+              onTake={onTake}
+              onAssign={onAssign}
+              onFalseAlarm={onFalseAlarm}
+              onReopen={onReopen}
+              onDownloadJo={(_id, format) => onDownloadJo(format)}
+              downloadingJo={downloadingJo}
+              onMarkComplete={onComplete}
+              onVoid={onVoid}
+            />
+            {canDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                aria-label={`Delete ticket ${ticket.ticket_number}`}
+                className={`${btnDanger} ${btnSm} whitespace-nowrap shrink-0`}
+              >
+                <Trash2 size={12} aria-hidden="true" />
+                Delete
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -609,7 +677,7 @@ function TicketBody({
       {ticket.status.label !== BLANK_STATUS && (
         <section className="rounded-xl border border-gray-200 bg-white p-5">
           <h2 className="mb-3 text-sm font-semibold text-gray-800">Comments</h2>
-          <CommentThread ticketId={ticket.id} initialComments={ticket.comments} />
+          <CommentThread ticketId={ticket.id} initialComments={ticket.comments} onGone={onGone} />
         </section>
       )}
     </div>

@@ -27,6 +27,8 @@ interface ModalProps {
   size?: keyof typeof SIZE_CLASS
   /** Pinned below the scrolling body (border-t, justify-between). */
   footer?: ReactNode
+  /** A short line under the footer buttons (e.g. a "still saving" hint). */
+  footerNote?: ReactNode
   /** Backdrop click closes the modal. Set false while a request is in flight. */
   closeOnBackdrop?: boolean
   /** Replaces the default `px-6 py-4` body padding, e.g. 'p-0' for custom lists. */
@@ -43,6 +45,7 @@ export default function Modal({
   ariaLabel,
   size = 'md',
   footer,
+  footerNote,
   closeOnBackdrop = true,
   bodyClassName = 'px-6 py-4',
   panelClassName = '',
@@ -151,6 +154,7 @@ export default function Modal({
             {footer}
           </div>
         )}
+        {footer && footerNote && <div className="px-6 pb-4 flex-shrink-0">{footerNote}</div>}
       </div>
     </div>
   )

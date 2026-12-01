@@ -1,4 +1,4 @@
-import { getErrorMessage, isAbortError } from '@/lib/api'
+import { getErrorMessage, isAbortError, isApiError } from '@/lib/api'
 import { isAdmin, type AuthUser } from '@/lib/auth'
 import { IT_DEPARTMENT_ID } from '@/lib/constants'
 import { saveBlob } from '@/lib/download'
@@ -30,7 +30,7 @@ export function canDownloadJobOrder(
 export type JobOrderResult =
   | { ok: true; filename: string }
   | { ok: false; kind: 'aborted' }
-  | { ok: false; kind: 'blocked' | 'error'; message: string }
+  | { ok: false; kind: 'blocked' | 'error'; message: string; status?: number }
 
 export interface JobOrderDeps {
   fetchFile: typeof downloadJobOrder
@@ -62,6 +62,7 @@ export async function fetchAndSaveJobOrder(
     return {
       ok: false,
       kind: 'error',
+      status: isApiError(err) ? err.status : undefined,
       message: getErrorMessage(err, format ? `Couldn't generate the ${what} job order.` : "Couldn't generate the job order."),
     }
   }

@@ -79,7 +79,7 @@ describe('fetchAndSaveJobOrder', () => {
       }),
     })
     const res = await fetchAndSaveJobOrder(42, {}, d)
-    expect(res).toEqual({ ok: false, kind: 'error', message: 'A false-alarm ticket has no job order.' })
+    expect(res).toEqual({ ok: false, kind: 'error', status: 409, message: 'A false-alarm ticket has no job order.' })
     expect(d.save).not.toHaveBeenCalled()
   })
 

@@ -1,7 +1,7 @@
 // components/ReasonDialog.tsx
 'use client'
 
-import { FormEvent, ReactNode, useId, useRef, useState } from 'react'
+import { FormEvent, ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import Modal from '@/components/ui/Modal'
 import Field, { fieldClass } from '@/components/ui/Field'
@@ -28,6 +28,13 @@ export interface ReasonDialogProps {
   onClose: () => void
   /** Do the work. Throw to keep the dialog open; the message is shown inline. */
   onSubmit: (text: string) => Promise<void>
+  /** False when the text may be left empty (the label then says so). Default true. */
+  required?: boolean
+  /** Replaces the "min–max characters." hint text. */
+  hintText?: string
+  /** Shown under the buttons once a request has run for `slowAfterMs` (default 5 s). */
+  slowHint?: string
+  slowAfterMs?: number
 }
 
 /**
@@ -52,6 +59,10 @@ export default function ReasonDialog({
   failureFallback,
   onClose,
   onSubmit,
+  required = true,
+  hintText,
+  slowHint,
+  slowAfterMs = 5000,
 }: ReasonDialogProps) {
   const formId = useId()
   const [text, setText] = useState('')
@@ -60,6 +71,17 @@ export default function ReasonDialog({
   const [submitting, setSubmitting] = useState(false)
   // A ref, not `submitting`: a fast double-click fires before React re-renders.
   const inFlight = useRef(false)
+
+  const [slow, setSlow] = useState(false)
+
+  useEffect(() => {
+    if (!submitting || !slowHint) return
+    const timer = setTimeout(() => setSlow(true), slowAfterMs)
+    return () => {
+      clearTimeout(timer)
+      setSlow(false)
+    }
+  }, [submitting, slowHint, slowAfterMs])
 
   const remaining = max - text.length
 
@@ -110,6 +132,13 @@ export default function ReasonDialog({
           </button>
         </>
       }
+      footerNote={
+        slow && slowHint ? (
+          <p role="status" className="text-sm text-gray-500">
+            {slowHint}
+          </p>
+        ) : undefined
+      }
     >
       <div className="mb-4 text-sm text-gray-600">{intro}</div>
 
@@ -125,12 +154,12 @@ export default function ReasonDialog({
 
         <Field
           label={label}
-          required
+          required={required}
           error={fieldError}
           hint={
             <span className="flex justify-between gap-3">
               <span>
-                {min}–{max} characters.
+                {hintText ?? `${min}–${max} characters.`}
               </span>
               <span
                 className={`tabular-nums ${remaining <= 20 ? 'font-medium text-amber-700' : ''}`}

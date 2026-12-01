@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useUser } from '@/hooks/useUser'
 import { isAdmin, isEncoder } from '@/lib/auth'
 import { getErrorMessage, isAbortError } from '@/lib/api'
+import { isTicketGone } from '@/lib/deleteTicket'
 import {
   TicketComment,
   addTicketComment,
@@ -29,12 +30,15 @@ export default function CommentThread({
   ticketId,
   initialComments,
   onChanged,
+  onGone,
   className = '',
 }: {
   ticketId: number
   initialComments?: TicketComment[]
   /** Called after a comment is added or deleted (e.g. to refresh a comment count). */
   onChanged?: () => void
+  /** The ticket was deleted (a 404): the parent shows that instead of a comment error. */
+  onGone?: () => void
   className?: string
 }) {
   const currentUser = useUser()
@@ -64,6 +68,7 @@ export default function CommentThread({
       .catch(err => {
         if (isAbortError(err)) return
         console.error(err)
+        if (onGone && isTicketGone(err)) return onGone()
         setLoadError(getErrorMessage(err, 'Failed to load comments'))
       })
     return () => controller.abort()
@@ -83,7 +88,8 @@ export default function CommentThread({
       onChanged?.()
     } catch (err) {
       console.error(err)
-      toast(getErrorMessage(err, 'Failed to add comment'), 'error')
+      if (onGone && isTicketGone(err)) onGone()
+      else toast(getErrorMessage(err, 'Failed to add comment'), 'error')
     } finally {
       setSubmitting(false)
     }
@@ -114,7 +120,8 @@ export default function CommentThread({
       toast('Comment updated')
     } catch (err) {
       console.error(err)
-      toast(getErrorMessage(err, 'Failed to update comment'), 'error')
+      if (onGone && isTicketGone(err)) onGone()
+      else toast(getErrorMessage(err, 'Failed to update comment'), 'error')
     } finally {
       setSavingEdit(false)
     }
