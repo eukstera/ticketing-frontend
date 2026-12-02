@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-02 — Filter pills that sometimes did nothing
+
+- **Cause:** `useTicketListParams.update` (and `clearFilters`) built the next URL from the params of the render that created the callback. `useSearchParams` only catches up after the navigation's server round trip, so a change could start from outdated filters:
+  - typing in Search, then clicking a status pill within the 300 ms debounce: the debounced search pushed the old status back, so the pill un-highlighted and the list didn't filter;
+  - two quick changes (e.g. status, then priority or a date): the second dropped the first.
+- **Fix:** the hooks read the latest params through refs and remember a navigation the URL hasn't caught up with yet (up to 5 s), so every change builds on the newest state and stale callbacks are harmless. The same fix is in `useAdminListParams` (admin search, status pills, paging).
+- Checked: a late-loading list can't revert a click (superseded requests are aborted). Next 16 turns a soft navigation that fails against a newer build into a full page load, so a tab left open across a deploy reloads on the next click instead of failing silently.
+- Regression tests with a fake router that applies navigations after a delay (the new tests fail without the fix). Checked with tsc, eslint and Vitest (798 tests).
+
 ## 2026-12-02 — Area Concerned from GIS central
 
 **Needs GIS central's `GET /api/hospital-areas` (intranet_app bde8b31, live on https://intranet.apps.gbtrghsc.local).**
