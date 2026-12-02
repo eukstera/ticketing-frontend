@@ -28,7 +28,10 @@ Copy `.env.local.example` to `.env.local` (git-ignored) and edit it.
 
 ```
 NEXT_PUBLIC_API_URL=http://localhost:8000/api
+NEXT_PUBLIC_GIS_URL=http://localhost:8002
 ```
+
+`NEXT_PUBLIC_GIS_URL` is the base URL of GIS central (the intranet_app), with no trailing `/api`. The "Area Concerned" dropdown loads `<base>/api/hospital-areas` from it. The endpoint needs no login. GIS only allows GET from `https://ticketing.apps.gbtrghsc.local`, `http://localhost:3000` and `http://192.168.117.86:3000`. Without the variable the dropdown shows "Hospital areas aren't configured." (and an https page never calls an http GIS URL for a non-local host, same as the API URL).
 
 **Opening the app from another device** (e.g. `http://192.168.117.86:3000`):
 
@@ -36,6 +39,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000/api
 2. `.env.local`:
    ```
    NEXT_PUBLIC_API_URL=http://192.168.117.86:8000/api
+   NEXT_PUBLIC_GIS_URL=http://<GIS host>
    NEXT_DEV_ALLOWED_ORIGINS=192.168.117.86
    ```
    `NEXT_DEV_ALLOWED_ORIGINS` is a comma-separated list of hosts (no scheme or port; wildcards like `*.example.dev` work). It feeds `allowedDevOrigins` in `next.config.ts`.

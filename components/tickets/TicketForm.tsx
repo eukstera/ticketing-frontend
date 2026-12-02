@@ -8,6 +8,7 @@ import Navbar from '@/components/NavBar'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { useUser } from '@/hooks/useUser'
 import { createTicket, CreateTicketDevice } from '@/lib/tickets'
+import { getHospitalAreas } from '@/lib/hospitalAreas'
 import { IT_DEPARTMENT_ID } from '@/lib/constants'
 import { slaLabel } from '@/lib/format'
 import { mapCreateTicketErrors, FILL_TICKET_FIELDS } from '@/lib/createTicketErrors'
@@ -42,25 +43,6 @@ const CONCERN_META: Record<string, { icon: typeof Monitor; description: string }
 }
 const HARDWARE_CONCERN = 'Hardware'
 
-const HOSPITAL_AREAS = [
-  'Emergency Room',
-  'Medical Ward',
-  'Accounting',
-  'Claims',
-  'Medical Records',
-  'Pedia Ward',
-  'Admitting',
-  'OBGYN Ward',
-  'Surgery Ward',
-  'Supply',
-  'Medical Social Services',
-  'Pharmacy',
-  'Engineering and Facilities Management Section',
-  'Information and Communications Technology Section',
-  'Human Resources',
-  'Laboratory',
-]
-
 // Group fields (cards, device rows) are focused through their first control.
 function focusField(elementId: string) {
   const el = document.getElementById(elementId)
@@ -81,7 +63,7 @@ function PreviewRow({ label, value }: { label: string; value: string }) {
 export type TicketFormProps =
   | { mode: 'create' }
   /** Fill in a blank job order: the reserved number is fixed, and the requester and date are entered. */
-  | { mode: 'fill'; ticket: { id: number; ticket_number: string; owner?: { id: number; name: string } | null } }
+  | { mode: 'fill'; ticket: { id: number; ticket_number: string; owner?: { id: number; name: string } | null; /** An area already on the ticket; stays selectable even if GIS doesn't list it. */ area?: string | null } }
 
 /** Shared by Create Ticket (new request) and Fill in ticket (blank job order). */
 export default function TicketForm(props: TicketFormProps) {
@@ -108,7 +90,10 @@ export default function TicketForm(props: TicketFormProps) {
 
   const [typeOfConcern, setTypeOfConcern] = useState('')
   const [areaSupervisor, setAreaSupervisor] = useState('')
-  const [areaConcerned, setAreaConcerned] = useState('')
+  const [areaConcerned, setAreaConcerned] = useState(fillTicket?.area ?? '')
+  // The area names come from GIS central (lib/hospitalAreas), not from our API.
+  const [areas, setAreas] = useState<{ names: string[]; loading: boolean; error: string }>({ names: [], loading: true, error: '' })
+  const [areasReload, setAreasReload] = useState(0)
   // Fill-in: the member who printed the blank job order owns the ticket; a Head may hand it on.
   const owner = fillTicket?.owner ?? null
   const [assignedUser, setAssignedUser] = useState(owner ? String(owner.id) : '')
@@ -118,6 +103,18 @@ export default function TicketForm(props: TicketFormProps) {
   const [requestedAt, setRequestedAt] = useState('')
   const [priority, setPriority] = useState<number | null>(null)
   const [devices, setDevices] = useState<CreateTicketDevice[]>([{ type: '', quantity: 1 }])
+
+  useEffect(() => {
+    if (!authed) return
+    const controller = new AbortController()
+    getHospitalAreas(controller.signal)
+      .then(names => setAreas({ names, loading: false, error: '' }))
+      .catch(err => {
+        if (controller.signal.aborted) return
+        setAreas({ names: [], loading: false, error: err instanceof Error ? err.message : "Couldn't load the hospital areas from GIS central." })
+      })
+    return () => controller.abort()
+  }, [authed, areasReload])
 
   useEffect(() => {
     if (!authed) return
@@ -533,16 +530,39 @@ export default function TicketForm(props: TicketFormProps) {
             {/* Area Supervisor + Area Concerned */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
-              <Field id="f-name_of_area" icon={MapPin} label="Area Concerned" required error={fe('name_of_area')?.[0]}>
+              <Field
+                id="f-name_of_area"
+                icon={MapPin}
+                label="Area Concerned"
+                required
+                error={fe('name_of_area')?.[0]}
+                hint={areas.error && (
+                  <span role="alert" className="text-red-600">
+                    {areas.error}{' '}
+                    <button
+                      type="button"
+                      onClick={() => { setAreas(a => ({ ...a, loading: true, error: '' })); setAreasReload(n => n + 1) }}
+                      className="rounded text-blue-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    >
+                      Try again
+                    </button>
+                  </span>
+                )}
+              >
                 {control => (
                   <select
                     {...control}
                     value={areaConcerned}
                     onChange={e => { setAreaConcerned(e.target.value); clearFieldError('name_of_area') }}
+                    disabled={areas.loading}
                     className={fieldClass(control['aria-invalid'])}
                   >
-                    <option value="">-- Select Hospital Area --</option>
-                    {HOSPITAL_AREAS.map(area => (
+                    <option value="">{areas.loading ? 'Loading areas…' : '-- Select Hospital Area --'}</option>
+                    {/* A value GIS no longer lists stays selectable so old data isn't lost. */}
+                    {areaConcerned && !areas.names.includes(areaConcerned) && (
+                      <option value={areaConcerned}>{areaConcerned}</option>
+                    )}
+                    {areas.names.map(area => (
                       <option key={area} value={area}>{area}</option>
                     ))}
                   </select>

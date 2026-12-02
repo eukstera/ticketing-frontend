@@ -11,6 +11,7 @@ const back = vi.fn()
 const toastMock = vi.fn()
 const fillBlankTicket = vi.fn()
 const createTicket = vi.fn()
+const getHospitalAreas = vi.fn()
 let currentUser: Record<string, unknown>
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace, back }) }))
@@ -40,6 +41,7 @@ vi.mock('@/lib/employees', () => ({
       },
     }),
 }))
+vi.mock('@/lib/hospitalAreas', () => ({ getHospitalAreas: (...args: unknown[]) => getHospitalAreas(...args) }))
 vi.mock('@/lib/fillBlank', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/fillBlank')>()),
   fillBlankTicket: (...args: unknown[]) => fillBlankTicket(...args),
@@ -106,6 +108,7 @@ function fillValid(over: { requestedAt?: string } = {}) {
 }
 
 beforeEach(() => {
+  getHospitalAreas.mockResolvedValue(['Emergency Room', 'Pharmacy'])
   container = document.createElement('div')
   document.body.appendChild(container)
   currentUser = staffUser
@@ -302,5 +305,59 @@ describe('TicketForm in create mode', () => {
     await submit()
     expect($('#f-assigned_user-error')).not.toBeNull()
     expect(createTicket).not.toHaveBeenCalled()
+  })
+})
+
+describe('Area Concerned (from GIS central)', () => {
+  const options = () => Array.from($<HTMLSelectElement>('#f-name_of_area')!.options).map(o => o.textContent)
+
+  it('is disabled with "Loading areas…" until the list arrives, then offers the GIS names', async () => {
+    let resolve!: (names: string[]) => void
+    getHospitalAreas.mockReturnValue(new Promise<string[]>(r => { resolve = r }))
+    await render(fillMode)
+    expect($<HTMLSelectElement>('#f-name_of_area')!.disabled).toBe(true)
+    expect(options()).toEqual(['Loading areas…'])
+
+    await act(async () => resolve(['Emergency Room', 'Pharmacy']))
+    expect($<HTMLSelectElement>('#f-name_of_area')!.disabled).toBe(false)
+    expect(options()).toEqual(['-- Select Hospital Area --', 'Emergency Room', 'Pharmacy'])
+  })
+
+  it('shows the error under the field with Try again, keeps the form usable, and retries', async () => {
+    getHospitalAreas.mockRejectedValueOnce(new Error("Couldn't load the hospital areas from GIS central."))
+    await render(fillMode)
+    expect(container.textContent).toContain("Couldn't load the hospital areas from GIS central.")
+    expect($<HTMLSelectElement>('#f-name_of_area')!.disabled).toBe(false)
+    expect($<HTMLInputElement>('#f-requestor')!.disabled).toBe(false)
+
+    await act(async () => click(byText('Try again')))
+    await act(async () => {})
+    expect(getHospitalAreas).toHaveBeenCalledTimes(2)
+    expect(container.textContent).not.toContain('Try again')
+    expect(options()).toContain('Pharmacy')
+  })
+
+  it('submitting without an area still asks for one', async () => {
+    getHospitalAreas.mockRejectedValue(new Error("Hospital areas aren't configured."))
+    await render(fillMode)
+    fillValid()
+    setValue($<HTMLSelectElement>('#f-name_of_area')!, '')
+    await submit()
+    expect(container.textContent).toContain('Select the area concerned.')
+    expect(fillBlankTicket).not.toHaveBeenCalled()
+  })
+
+  it('keeps a current value that GIS does not list selectable', async () => {
+    await render(<TicketForm mode="fill" ticket={{ id: 7, ticket_number: '10-007-2026', area: 'Old Wing' }} />)
+    expect(options()).toEqual(['-- Select Hospital Area --', 'Old Wing', 'Emergency Room', 'Pharmacy'])
+    expect($<HTMLSelectElement>('#f-name_of_area')!.value).toBe('Old Wing')
+  })
+
+  it('still sends name_of_area as the area name', async () => {
+    fillBlankTicket.mockResolvedValue({ result: { ticket: { id: 7, ticket_number: '10-007-2026' } } })
+    await render(fillMode)
+    fillValid()
+    await submit()
+    expect(fillBlankTicket.mock.calls[0][1]).toMatchObject({ name_of_area: 'Pharmacy' })
   })
 })

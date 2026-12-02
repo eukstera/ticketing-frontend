@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-02 — Area Concerned from GIS central
+
+**Needs GIS central's `GET /api/hospital-areas` (intranet_app bde8b31, live on https://intranet.apps.gbtrghsc.local).**
+
+- The Area Concerned dropdown (Create Ticket and filling in a blank Job Order) now loads the hospital areas from GIS central (`hospital_areas`) instead of a hard-coded list of 16. Production lists 40 areas.
+- New setting `NEXT_PUBLIC_GIS_URL` (GIS central base URL, no `/api`; inlined at build time), set in `.env.production` to `https://intranet.apps.gbtrghsc.local`. The call uses plain `fetch` with no credentials or token; GIS central allows only the Ticketing origins (CORS).
+- While loading, the select shows "Loading areas…"; if GIS central can't be reached it says so with "Try again", and the rest of the form stays usable. A ticket's existing area that GIS doesn't list stays selectable.
+- `name_of_area` is still sent as the area name text, so the API contract and existing tickets are unchanged.
+- Checked with tsc, eslint and Vitest (792 tests), and end to end: the local frontend loaded 40 areas from production GIS central.
+
 ## 2026-12-01 — Delete and restore tickets; slow Complete
 
 **Needs the API soft delete (9b431ed, live) and the mail fix (0e3f93f, live).**
