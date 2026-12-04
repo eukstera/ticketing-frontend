@@ -11,7 +11,9 @@ import { createTicket, CreateTicketDevice } from '@/lib/tickets'
 import { getHospitalAreas } from '@/lib/hospitalAreas'
 import { IT_DEPARTMENT_ID } from '@/lib/constants'
 import { slaLabel } from '@/lib/format'
-import { mapCreateTicketErrors, FILL_TICKET_FIELDS } from '@/lib/createTicketErrors'
+import { mapCreateTicketErrors, CREATE_FORM_FIELDS, FILL_TICKET_FIELDS } from '@/lib/createTicketErrors'
+import { REQUESTER_EMAIL_HINT, REQUESTER_EMAIL_MAX, validateOptionalEmail } from '@/lib/requesterEmail'
+import MissingEmailModal from '@/components/tickets/MissingEmailModal'
 import { isAdmin } from '@/lib/auth'
 import {
   ALREADY_FILLED_MESSAGE,
@@ -101,6 +103,8 @@ export default function TicketForm(props: TicketFormProps) {
   const [requestor, setRequestor] = useState('')
   const [requestorEmail, setRequestorEmail] = useState('')
   const [requestedAt, setRequestedAt] = useState('')
+  // Create only: asks whether to add a requester email when the form is submitted without one.
+  const [emailPromptOpen, setEmailPromptOpen] = useState(false)
   const [priority, setPriority] = useState<number | null>(null)
   const [devices, setDevices] = useState<CreateTicketDevice[]>([{ type: '', quantity: 1 }])
 
@@ -208,6 +212,10 @@ export default function TicketForm(props: TicketFormProps) {
     }
     if (!areaConcerned) need('name_of_area', 'f-name_of_area', 'Select the area concerned.')
     if (!areaSupervisor.trim()) need('area_supervisor', 'f-area_supervisor', 'Enter the area supervisor.')
+    if (!fill) {
+      const emailError = validateOptionalEmail(requestorEmail)
+      if (emailError) need('requestor_email', 'f-requestor_email', emailError)
+    }
     if (!remarks.trim()) need('remarks', 'f-remarks', 'Describe the issue.')
     if (!fill && !assignedUser) need('assigned_user', 'f-assigned_user', 'Select the personnel to assign.')
     if (!priority) need('priority', 'f-priority', 'Select a priority.')
@@ -226,6 +234,16 @@ export default function TicketForm(props: TicketFormProps) {
       return
     }
 
+    // A new request without an address: ask once, so the requester can confirm the work.
+    if (!fill && !requestorEmail.trim()) {
+      setEmailPromptOpen(true)
+      return
+    }
+    await save(requestorEmail.trim())
+  }
+
+  // `email` is passed in because the prompt hands over an address before the field's state has updated.
+  async function save(email: string) {
     setSubmitting(true)
     setFieldErrors({})
     try {
@@ -258,6 +276,7 @@ export default function TicketForm(props: TicketFormProps) {
         assigned_user: Number(assignedUser),
         priority: priority!,
         requestor: user ? `${user.first_name} ${user.last_name}` : '',
+        ...(email ? { requestor_email: email } : {}),
       })
       toast('Ticket created successfully')
       router.push('/my-tickets')
@@ -268,7 +287,7 @@ export default function TicketForm(props: TicketFormProps) {
         const mapped = mapCreateTicketErrors(
           err.errors,
           getErrorMessage(err, fill ? 'Failed to save ticket' : 'Failed to create ticket'),
-          fill ? FILL_TICKET_FIELDS : undefined
+          fill ? FILL_TICKET_FIELDS : CREATE_FORM_FIELDS
         )
         setFieldErrors(mapped.fieldErrors)
         setBanner(mapped.banner)
@@ -584,6 +603,30 @@ export default function TicketForm(props: TicketFormProps) {
 
             </div>
 
+            {/* Requester email (create only; the fill-in form has its own at the top) */}
+            {!fill && (
+              <Field
+                id="f-requestor_email"
+                icon={Mail}
+                label="Requester email"
+                error={fe('requestor_email')?.[0]}
+                hint={REQUESTER_EMAIL_HINT}
+              >
+                {control => (
+                  <input
+                    {...control}
+                    type="email"
+                    autoComplete="off"
+                    maxLength={REQUESTER_EMAIL_MAX}
+                    value={requestorEmail}
+                    onChange={e => { setRequestorEmail(e.target.value); clearFieldError('requestor_email') }}
+                    placeholder="name@example.com"
+                    className={fieldClass(control['aria-invalid'])}
+                  />
+                )}
+              </Field>
+            )}
+
             {/* Remarks */}
             <Field id="f-remarks" icon={MessageSquare} label="Remarks" required error={fe('remarks')?.[0]}>
               {control => (
@@ -745,6 +788,20 @@ export default function TicketForm(props: TicketFormProps) {
             </div>
         </div>
       </main>
+
+      <MissingEmailModal
+        isOpen={emailPromptOpen}
+        onClose={() => setEmailPromptOpen(false)}
+        onSkip={() => {
+          setEmailPromptOpen(false)
+          void save('')
+        }}
+        onAdd={email => {
+          setEmailPromptOpen(false)
+          setRequestorEmail(email)
+          void save(email)
+        }}
+      />
     </div>
   )
 }

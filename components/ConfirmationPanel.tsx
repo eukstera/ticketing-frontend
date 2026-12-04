@@ -3,7 +3,7 @@
 
 import type { ReactNode } from 'react'
 import { Mail, UserCheck } from 'lucide-react'
-import RequesterEmail from '@/components/ui/RequesterEmail'
+import RequesterEmailEdit from '@/components/ui/RequesterEmailEdit'
 import SurveyResults from '@/components/SurveyResults'
 import { channelLabel, confirmationStateLabel, mailStatusText } from '@/lib/confirmation'
 import { formatDateTimeText } from '@/lib/format'
@@ -52,6 +52,7 @@ export default function ConfirmationPanel({
   onResend,
   canClose,
   onCloseOnBehalf,
+  onEditEmail,
 }: {
   confirmation: ConfirmationInfo
   canResend: boolean
@@ -59,6 +60,8 @@ export default function ConfirmationPanel({
   onResend?: () => void
   canClose: boolean
   onCloseOnBehalf?: () => void
+  /** Given only to people who may add or change the address ("Add email" / "Change"). */
+  onEditEmail?: () => void
 }) {
   const c = confirmation
   const mail = c.mail
@@ -88,7 +91,7 @@ export default function ConfirmationPanel({
           {[personName(c.completed_by), formatDateTimeText(c.completed_at)].filter(Boolean).join(' · ')}
         </Row>
         <Row label="Requester email">
-          <RequesterEmail email={c.requester_email} />
+          <RequesterEmailEdit email={c.requester_email} onEdit={onEditEmail} />
         </Row>
         <Row label="Email status">
           <span className={`font-medium ${MAIL_TEXT[mail.status] ?? MAIL_TEXT.none}`}>{mailStatusText(mail)}</span>

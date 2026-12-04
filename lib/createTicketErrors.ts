@@ -16,6 +16,18 @@ export const CREATE_TICKET_FIELDS = [
   'priority',
 ] as const
 
+/** Controls on the Create Ticket form, top to bottom: the optional requester email sits after the supervisor. */
+export const CREATE_FORM_FIELDS = [
+  'type_of_concern',
+  'devices',
+  'name_of_area',
+  'area_supervisor',
+  'requestor_email',
+  'remarks',
+  'assigned_user',
+  'priority',
+] as const
+
 /** Controls on the fill-in (blank job order) form, top to bottom. */
 export const FILL_TICKET_FIELDS = [
   'requestor',

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-04 — Requester email on Create Ticket; add or change it later
+
+**Needs the API's requester-email change (POST /saveRequestTicketIT validates `requestor_email`; new PATCH /tickets/{ticket}/requester-email). Release the API first.**
+
+- **Create Ticket:** optional "Requester email" field (sent as `requestor_email`, omitted when blank). Submitting without one opens "No requester email?": add it there, or submit without (a Section Head then closes the ticket for the requester).
+- **Existing tickets:** the ticket page shows "No email provided" with **Add email**, or the address with **Change**, for handling-department staff and Section Heads (never the Section Secretary; hidden on Blank and Void). The "Requester email" dialog saves the address; on a Pending Confirmation ticket "Send the confirmation email now" (on by default) also issues a new link and sends the confirmation.
+- Checked with tsc, eslint and Vitest (841 tests), and end to end on the local stack (completed a ticket without email, added one with "send now": the confirmation went out).
+
 ## 2026-12-02 — Filter pills that sometimes did nothing
 
 - **Cause:** `useTicketListParams.update` (and `clearFilters`) built the next URL from the params of the render that created the callback. `useSearchParams` only catches up after the navigation's server round trip, so a change could start from outdated filters:

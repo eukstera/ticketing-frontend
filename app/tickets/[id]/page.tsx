@@ -11,7 +11,8 @@ import FalseAlarmModal from '@/components/FalseAlarmModal'
 import CompleteModal from '@/components/CompleteModal'
 import CloseOnBehalfModal from '@/components/CloseOnBehalfModal'
 import ConfirmationPanel from '@/components/ConfirmationPanel'
-import RequesterEmail from '@/components/ui/RequesterEmail'
+import RequesterEmailEdit from '@/components/ui/RequesterEmailEdit'
+import RequesterEmailModal from '@/components/RequesterEmailModal'
 import ReopenModal from '@/components/ReopenModal'
 import VoidModal from '@/components/VoidModal'
 import DeleteTicketModal from '@/components/DeleteTicketModal'
@@ -35,12 +36,19 @@ import {
   reopenTicket,
   voidTicket,
   resendConfirmation,
+  setRequesterEmail,
   takeTicket,
 } from '@/lib/tickets'
 import { BLANK_STATUS, VOID_STATUS } from '@/lib/blankJobOrder'
 import { completeTicket } from '@/lib/complete'
 import { ALREADY_DELETED_MESSAGE, TICKET_GONE_TITLE, canDeleteTicket, isTicketGone } from '@/lib/deleteTicket'
 import { canCloseOnBehalf, canResendConfirmation, completionMessage } from '@/lib/confirmation'
+import {
+  EMAIL_SAVED_AND_SENT_MESSAGE,
+  EMAIL_SAVED_MESSAGE,
+  canEditRequesterEmail,
+  canSendConfirmationNow,
+} from '@/lib/requesterEmail'
 import { PRIORITY_FALLBACK, PRIORITY_STYLES, badgeBase, btnDanger, btnSm, statusBadgeClass } from '@/lib/styles'
 import { formatDateTimeText, slaLabel } from '@/lib/format'
 import { canDownloadJobOrder, takeThenJobOrder } from '@/lib/jobOrder'
@@ -114,6 +122,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
   const [resending, setResending] = useState(false)
   const [resendError, setResendError] = useState('')
   const [closeOpen, setCloseOpen] = useState(false)
+  const [emailOpen, setEmailOpen] = useState(false)
   const [taking, setTaking] = useState(false)
   const [falseAlarmOpen, setFalseAlarmOpen] = useState(false)
   const [reopenOpen, setReopenOpen] = useState(false)
@@ -294,6 +303,18 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
     }
   }
 
+  // Add or change the requester's email. Throws on failure so the dialog stays open and shows the message.
+  async function handleSaveEmail(id: number, email: string, resend: boolean) {
+    try {
+      await setRequesterEmail(id, email, resend)
+    } catch (err) {
+      if (isTicketGone(err)) return setGone(true)
+      throw err
+    }
+    toast(resend ? EMAIL_SAVED_AND_SENT_MESSAGE : EMAIL_SAVED_MESSAGE)
+    refresh()
+  }
+
   // Section Heads only (the button is hidden for everyone else; the API says 403 anyway).
   async function handleCloseOnBehalf(id: number, reason: string) {
     try {
@@ -383,6 +404,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
               setResendOpen(true)
             }}
             onCloseOnBehalf={() => setCloseOpen(true)}
+            onEditEmail={() => setEmailOpen(true)}
             onVoid={() => setVoidOpen(true)}
             canDelete={canDeleteTicket(user)}
             onDelete={() => setDeleteOpen(true)}
@@ -452,6 +474,15 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
         onCancel={() => setResendOpen(false)}
       />
 
+      <RequesterEmailModal
+        isOpen={emailOpen && !gone}
+        ticketId={emailOpen ? ticketId : null}
+        currentEmail={ticket?.confirmation?.requester_email ?? ticket?.requester_email}
+        canSendNow={!!ticket && canSendConfirmationNow(ticket.status.label)}
+        onClose={() => setEmailOpen(false)}
+        onSubmit={handleSaveEmail}
+      />
+
       <CloseOnBehalfModal
         isOpen={closeOpen && !gone}
         ticketId={closeOpen ? ticketId : null}
@@ -479,6 +510,7 @@ function TicketBody({
   resending,
   onResend,
   onCloseOnBehalf,
+  onEditEmail,
   onVoid,
   canDelete,
   onDelete,
@@ -498,6 +530,7 @@ function TicketBody({
   resending: boolean
   onResend: () => void
   onCloseOnBehalf: () => void
+  onEditEmail: () => void
   onVoid: () => void
   canDelete: boolean
   onDelete: () => void
@@ -510,6 +543,9 @@ function TicketBody({
   const concern = isIT ? d.type_of_concern : d.nature_of_work === 'Others' ? d.other_nature_of_work : d.nature_of_work
   const requester = personName(ticket.requester)
   const assignee = personName(ticket.assignee)
+  const editEmail = canEditRequesterEmail({ status: ticket.status.label, department_id: ticket.department.id }, user)
+    ? onEditEmail
+    : undefined
 
   return (
     <div className="space-y-4">
@@ -636,6 +672,7 @@ function TicketBody({
           onResend={onResend}
           canClose={canCloseOnBehalf({ status: ticket.status.label }, user)}
           onCloseOnBehalf={onCloseOnBehalf}
+          onEditEmail={editEmail}
         />
       )}
 
@@ -651,7 +688,7 @@ function TicketBody({
             <div>
               <dt className="text-xs text-gray-500">Requester email</dt>
               <dd className="mt-0.5 text-sm text-gray-700">
-                <RequesterEmail email={ticket.requester_email} />
+                <RequesterEmailEdit email={ticket.requester_email} onEdit={editEmail} />
               </dd>
             </div>
           )}

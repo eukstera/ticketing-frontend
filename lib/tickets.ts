@@ -33,6 +33,8 @@ export interface CreateTicketPayload {
   assigned_user: number
   priority: number
   requestor: string
+  /** Where the confirmation email goes; left out when blank. */
+  requestor_email?: string
 }
 
 type ListCounts = Pick<TicketListResult, 'statusCounts' | 'priorityCounts'>
@@ -97,6 +99,19 @@ export function resendConfirmation(ticketId: number) {
     `/tickets/${ticketId}/confirmation/resend`,
     {}
   )
+}
+
+/**
+ * Adds or changes where the confirmation email goes (403 = not allowed, 404 = deleted,
+ * 422 errors.requester_email = bad address). With `resend` and a confirmation pending, the
+ * API also issues a new link and sends the email; otherwise it only saves.
+ */
+export function setRequesterEmail(ticketId: number, email: string, resend: boolean) {
+  return api.patch<{
+    success: true
+    message: string
+    result: { requester_email: string | null; confirmation: ConfirmationInfo | null }
+  }>(`/tickets/${ticketId}/requester-email`, { requester_email: email.trim(), resend })
 }
 
 export function assignTicket(ticketId: number, userId: number) {

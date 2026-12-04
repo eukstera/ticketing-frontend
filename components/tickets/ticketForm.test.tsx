@@ -361,3 +361,165 @@ describe('Area Concerned (from GIS central)', () => {
     expect(fillBlankTicket.mock.calls[0][1]).toMatchObject({ name_of_area: 'Pharmacy' })
   })
 })
+
+describe('Requester email on Create Ticket', () => {
+  const create = <TicketForm mode="create" />
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
+  const inDialog = (text: string) =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(b => b.textContent?.includes(text)) ?? null
+  const emailBox = () => $<HTMLInputElement>('#f-requestor_email')!
+  const promptBox = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[type="email"]')!
+
+  function fillCreate() {
+    click(byText('Software'))
+    setValue($<HTMLSelectElement>('#f-name_of_area')!, 'Pharmacy')
+    setValue($<HTMLInputElement>('#f-area_supervisor')!, 'Jane Doe')
+    setValue($<HTMLTextAreaElement>('#f-remarks')!, 'PC will not boot')
+    setValue($<HTMLSelectElement>('#f-assigned_user')!, '5')
+    click(byText('Urgent'))
+  }
+  const basePayload = {
+    service_department: 1,
+    area_supervisor: 'Jane Doe',
+    type_of_concern: 'Software',
+    devices: [],
+    name_of_area: 'Pharmacy',
+    remarks: 'PC will not boot',
+    assigned_user: 5,
+    priority: 3,
+    requestor: 'Ana Cruz',
+  }
+
+  beforeEach(() => {
+    createTicket.mockResolvedValue({ message: 'ok' })
+  })
+
+  it('has an optional email box with the hint, no required marker, and autocomplete off', async () => {
+    await render(create)
+    expect(emailBox().type).toBe('email')
+    expect(emailBox().autocomplete).toBe('off')
+    expect(emailBox().required).toBe(false)
+    expect($('#f-requestor_email-hint')!.textContent).toBe('The confirmation email goes here when the ticket is completed.')
+  })
+
+  it('sends a typed email as requestor_email, trimmed, and shows no prompt', async () => {
+    await render(create)
+    fillCreate()
+    setValue(emailBox(), '  maria@example.com ')
+    await submit()
+    expect(dialog()).toBeNull()
+    expect(createTicket).toHaveBeenCalledWith({ ...basePayload, requestor_email: 'maria@example.com' })
+    expect(push).toHaveBeenCalledWith('/my-tickets')
+  })
+
+  it('flags a malformed email next to the field and does not submit or prompt', async () => {
+    await render(create)
+    fillCreate()
+    setValue(emailBox(), 'not-an-email')
+    await submit()
+    expect($('#f-requestor_email-error')!.textContent).toBe('Enter a valid email address.')
+    expect(document.activeElement?.id).toBe('f-requestor_email')
+    expect(dialog()).toBeNull()
+    expect(createTicket).not.toHaveBeenCalled()
+  })
+
+  it('shows the API 422 for requestor_email under the field and keeps the input', async () => {
+    createTicket.mockRejectedValue(new ApiError(422, 'Invalid', { requestor_email: ['The requestor email must be a valid email address.'] }))
+    await render(create)
+    fillCreate()
+    setValue(emailBox(), 'a@b.co')
+    await submit()
+    expect($('#f-requestor_email-error')!.textContent).toBe('The requestor email must be a valid email address.')
+    expect(document.activeElement?.id).toBe('f-requestor_email')
+    expect(emailBox().value).toBe('a@b.co')
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  describe('submitted with the email blank', () => {
+    it('asks "No requester email?" and sends nothing yet', async () => {
+      await render(create)
+      fillCreate()
+      await submit()
+      expect(dialog()!.querySelector('h2')!.textContent).toBe('No requester email?')
+      expect(dialog()!.textContent).toContain(
+        "Without an email address the requester can't confirm the work, and a Section Head will have to close the ticket for them."
+      )
+      expect(dialog()!.getAttribute('aria-modal')).toBe('true')
+      expect(createTicket).not.toHaveBeenCalled()
+    })
+
+    it('"Submit without email" creates the ticket with no requestor_email', async () => {
+      await render(create)
+      fillCreate()
+      await submit()
+      await act(async () => click(inDialog('Submit without email')))
+      expect(dialog()).toBeNull()
+      expect(createTicket).toHaveBeenCalledTimes(1)
+      expect(createTicket.mock.calls[0][0]).toEqual(basePayload)
+      expect(createTicket.mock.calls[0][0]).not.toHaveProperty('requestor_email')
+      expect(push).toHaveBeenCalledWith('/my-tickets')
+    })
+
+    it('"Add email" fills the field and creates the ticket with that address', async () => {
+      await render(create)
+      fillCreate()
+      await submit()
+      setValue(promptBox(), ' maria@example.com ')
+      await act(async () => {
+        dialog()!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      })
+      expect(dialog()).toBeNull()
+      expect(createTicket).toHaveBeenCalledWith({ ...basePayload, requestor_email: 'maria@example.com' })
+      expect(emailBox().value).toBe('maria@example.com')
+    })
+
+    it('"Add email" with a bad or empty address shows the error and keeps the dialog open', async () => {
+      await render(create)
+      fillCreate()
+      await submit()
+      await act(async () => {
+        dialog()!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      })
+      expect(dialog()!.textContent).toContain('Enter an email address.')
+      setValue(promptBox(), 'nope')
+      await act(async () => {
+        dialog()!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      })
+      expect(dialog()!.textContent).toContain('Enter a valid email address.')
+      expect(createTicket).not.toHaveBeenCalled()
+    })
+
+    it('Escape closes it and goes back to the form without submitting', async () => {
+      await render(create)
+      fillCreate()
+      await submit()
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      expect(dialog()).toBeNull()
+      expect(createTicket).not.toHaveBeenCalled()
+    })
+
+    it('puts focus in the email box and keeps Tab inside the dialog', async () => {
+      await render(create)
+      fillCreate()
+      await submit()
+      expect(document.activeElement).toBe(promptBox())
+      const items = Array.from(dialog()!.querySelectorAll<HTMLElement>('button, input'))
+      items[items.length - 1].focus()
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+      })
+      expect(dialog()!.contains(document.activeElement)).toBe(true)
+    })
+  })
+
+  it('does not prompt in fill mode (it has its own optional email box)', async () => {
+    fillBlankTicket.mockResolvedValue({ result: { ticket: { id: 7, ticket_number: '10-007-2026' } } })
+    await render(fillMode)
+    fillValid()
+    await submit()
+    expect(dialog()).toBeNull()
+    expect(fillBlankTicket).toHaveBeenCalledTimes(1)
+  })
+})
