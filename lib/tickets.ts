@@ -114,6 +114,19 @@ export function setRequesterEmail(ticketId: number, email: string, resend: boole
   }>(`/tickets/${ticketId}/requester-email`, { requester_email: email.trim(), resend })
 }
 
+/**
+ * Section Heads only: hands a started ticket to someone else. The reason is optional and left
+ * out when blank. 403 = not a head, 404 = deleted, 409 = Open (use Assign) or not changeable,
+ * 422 errors.user_id = not active staff of the department, or the same person.
+ */
+export function changeAssignee(ticketId: number, userId: number, reason?: string) {
+  const trimmed = reason?.trim()
+  return api.patch<{ success: true; message: string; result: { ticket: TicketDetail } }>(
+    `/tickets/${ticketId}/assignee`,
+    trimmed ? { user_id: userId, reason: trimmed } : { user_id: userId }
+  )
+}
+
 export function assignTicket(ticketId: number, userId: number) {
   return api.post(`/tickets/${ticketId}/assign`, { user_id: userId })
 }

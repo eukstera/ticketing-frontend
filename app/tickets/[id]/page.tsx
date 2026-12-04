@@ -13,6 +13,7 @@ import CloseOnBehalfModal from '@/components/CloseOnBehalfModal'
 import ConfirmationPanel from '@/components/ConfirmationPanel'
 import RequesterEmailEdit from '@/components/ui/RequesterEmailEdit'
 import RequesterEmailModal from '@/components/RequesterEmailModal'
+import ChangeAssigneeModal from '@/components/ChangeAssigneeModal'
 import ReopenModal from '@/components/ReopenModal'
 import VoidModal from '@/components/VoidModal'
 import DeleteTicketModal from '@/components/DeleteTicketModal'
@@ -29,6 +30,7 @@ import { useJobOrderDownload } from '@/hooks/useJobOrderDownload'
 import { ApiError, getErrorMessage, isAbortError, isApiError } from '@/lib/api'
 import {
   assignTicket,
+  changeAssignee,
   closeTicketOnBehalf,
   deleteTicket,
   getTicket,
@@ -43,6 +45,8 @@ import { BLANK_STATUS, VOID_STATUS } from '@/lib/blankJobOrder'
 import { completeTicket } from '@/lib/complete'
 import { ALREADY_DELETED_MESSAGE, TICKET_GONE_TITLE, canDeleteTicket, isTicketGone } from '@/lib/deleteTicket'
 import { canCloseOnBehalf, canResendConfirmation, completionMessage } from '@/lib/confirmation'
+import { canChangeAssignee } from '@/lib/changeAssignee'
+import type { Employee } from '@/lib/employees'
 import {
   EMAIL_SAVED_AND_SENT_MESSAGE,
   EMAIL_SAVED_MESSAGE,
@@ -123,6 +127,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
   const [resendError, setResendError] = useState('')
   const [closeOpen, setCloseOpen] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
+  const [reassignOpen, setReassignOpen] = useState(false)
   const [taking, setTaking] = useState(false)
   const [falseAlarmOpen, setFalseAlarmOpen] = useState(false)
   const [reopenOpen, setReopenOpen] = useState(false)
@@ -303,6 +308,20 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
     }
   }
 
+  // Section Heads only. Throws on failure so the dialog stays open and shows the message.
+  async function handleReassign(id: number, person: Employee, reason: string) {
+    try {
+      await changeAssignee(id, person.id, reason)
+    } catch (err) {
+      // 409: it is Open or no longer changeable; show what it is now.
+      if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return setGone(true)
+      throw err
+    }
+    toast(`Assigned personnel changed to ${person.first_name} ${person.last_name}`)
+    refresh()
+  }
+
   // Add or change the requester's email. Throws on failure so the dialog stays open and shows the message.
   async function handleSaveEmail(id: number, email: string, resend: boolean) {
     try {
@@ -405,6 +424,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
             }}
             onCloseOnBehalf={() => setCloseOpen(true)}
             onEditEmail={() => setEmailOpen(true)}
+            onChangeAssignee={() => setReassignOpen(true)}
             onVoid={() => setVoidOpen(true)}
             canDelete={canDeleteTicket(user)}
             onDelete={() => setDeleteOpen(true)}
@@ -474,6 +494,16 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
         onCancel={() => setResendOpen(false)}
       />
 
+      <ChangeAssigneeModal
+        isOpen={reassignOpen && !gone}
+        ticketId={reassignOpen ? ticketId : null}
+        ticketStatus={ticket?.status.label ?? ''}
+        departmentId={ticket?.department.id ?? 0}
+        currentAssigneeId={ticket?.assignee?.id}
+        onClose={() => setReassignOpen(false)}
+        onSubmit={handleReassign}
+      />
+
       <RequesterEmailModal
         isOpen={emailOpen && !gone}
         ticketId={emailOpen ? ticketId : null}
@@ -511,6 +541,7 @@ function TicketBody({
   onResend,
   onCloseOnBehalf,
   onEditEmail,
+  onChangeAssignee,
   onVoid,
   canDelete,
   onDelete,
@@ -531,6 +562,7 @@ function TicketBody({
   onResend: () => void
   onCloseOnBehalf: () => void
   onEditEmail: () => void
+  onChangeAssignee: () => void
   onVoid: () => void
   canDelete: boolean
   onDelete: () => void
@@ -692,7 +724,22 @@ function TicketBody({
               </dd>
             </div>
           )}
-          <Field label="Assigned to">{assignee ?? <span className="text-gray-500">Unassigned</span>}</Field>
+          <div>
+            <dt className="text-xs text-gray-500">Assigned to</dt>
+            <dd className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700">
+              {assignee ?? <span className="text-gray-500">Unassigned</span>}
+              {canChangeAssignee({ status: ticket.status.label }, user) && (
+                <button
+                  type="button"
+                  onClick={onChangeAssignee}
+                  aria-label="Change assigned personnel"
+                  className="rounded text-xs text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
+                  Change
+                </button>
+              )}
+            </dd>
+          </div>
         </dl>
         <dl className="mt-3 space-y-3">
           <Field label={isIT ? 'Remarks' : 'Scope of work'}>

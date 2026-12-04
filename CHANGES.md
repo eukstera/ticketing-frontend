@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-04 — Section Head changes the assigned personnel
+
+**Needs the API's PATCH /tickets/{ticket}/assignee and the "Reassigned Date" timeline category (migration). Release the API first.**
+
+- On the ticket page a Section Head sees **Change** next to "Assigned to" on In-progress, Overdue, Pending Confirmation and Completed tickets (Open tickets keep using Assign). The "Change assigned personnel" dialog lists the handling department's staff (not the current one) and takes an optional reason (max 255).
+- On Pending Confirmation and Completed tickets the work is credited to the new person: "Completed by" and the Accomplishment Report move. Status, due dates and the requester's confirmation are unchanged; no email is sent.
+- The ticket history shows "Reassigned by <Section Head>" with "Reassigned from … to …" and the reason.
+- Checked with tsc, eslint and Vitest (876 tests), and end to end on the local stack: reassigning a Pending Confirmation ticket moved "Completed by" and the ticket from the old person's Accomplishment Report to the new person's.
+
 ## 2026-12-04 — Requester email on Create Ticket; add or change it later
 
 **Needs the API's requester-email change (POST /saveRequestTicketIT validates `requestor_email`; new PATCH /tickets/{ticket}/requester-email). Release the API first.**

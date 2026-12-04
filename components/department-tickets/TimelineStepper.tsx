@@ -8,7 +8,7 @@ import { currentDispute } from '@/lib/confirmation'
 // the steps show the latest entry of each category and the full back-and-forth
 // is listed under the stepper. A completion only appears there when it carries
 // notes (the steps already show when it happened).
-const HISTORY_CATEGORY = /False Alarm|Reopened|Confirmed|Disputed|Auto-closed/
+const HISTORY_CATEGORY = /False Alarm|Reopened|Confirmed|Disputed|Auto-closed|Reassigned/
 
 // Blank job orders: printed first, then either filled in (and a normal ticket
 // from there) or voided.
@@ -38,6 +38,8 @@ const TONES = {
 function describeEntry(entry: DateActivity): { title: string; tone: keyof typeof TONES; remarkLabel: string } {
   const category = entry.date_category.category
   const by = entry.user ? ` by ${entry.user}` : ''
+  // The remarks already say who it went from and to (and why), as the API wrote them.
+  if (category.includes('Reassigned')) return { title: `Reassigned${by}`, tone: 'gray', remarkLabel: 'Details' }
   if (category.includes('Reopened')) return { title: `Reopened${by}`, tone: 'green', remarkLabel: 'Reason' }
   if (category.includes('False Alarm')) {
     return { title: `Rejected as false alarm${by}`, tone: 'violet', remarkLabel: 'Reason' }
