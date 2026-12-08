@@ -193,6 +193,15 @@ export default function FilterPanel({
               />
             )}
           </Field>
+          <label className="flex items-center gap-2 self-end rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={draft.withRemarks}
+              onChange={e => setDraft(d => ({ ...d, withRemarks: e.target.checked }))}
+              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-2 focus:ring-blue-500"
+            />
+            With client remarks
+          </label>
         </div>
 
         {options.status === 'error' && (

@@ -10,6 +10,7 @@ import { FileDown, Loader2, SearchX } from 'lucide-react'
 import Navbar from '@/components/NavBar'
 import { toast } from '@/components/Toast'
 import AppliedChips, { buildChips, withoutChip, type Chip } from '@/components/consolidation/AppliedChips'
+import AreaHeatMap from '@/components/consolidation/AreaHeatMap'
 import Breakdowns from '@/components/consolidation/Breakdowns'
 import FilterPanel, { type OptionsState } from '@/components/consolidation/FilterPanel'
 import KpiTiles, { KpiSkeleton } from '@/components/consolidation/KpiTiles'
@@ -185,6 +186,14 @@ export default function ConsolidationPage() {
             onRetry={() => setReloadToken(t => t + 1)}
             onReset={() => go(defaultFilters())}
             onPage={page => go({ ...applied, page })}
+            selectedAreas={applied.area}
+            onToggleArea={name =>
+              go({
+                ...applied,
+                area: applied.area.includes(name) ? applied.area.filter(a => a !== name) : [...applied.area, name],
+                page: 1,
+              })
+            }
           />
         </div>
       </main>
@@ -247,6 +256,8 @@ export function ReportBody({
   onRetry,
   onReset,
   onPage,
+  selectedAreas = [],
+  onToggleArea,
 }: {
   data: ConsolidationReport | null
   error: string
@@ -255,6 +266,9 @@ export function ReportBody({
   onRetry: () => void
   onReset: () => void
   onPage: (page: number) => void
+  /** The requesting-area filter, and how the heat map tiles change it. */
+  selectedAreas?: string[]
+  onToggleArea?: (name: string) => void
 }) {
   if (!data) {
     if (error) {
@@ -268,7 +282,7 @@ export function ReportBody({
     return (
       <>
         <KpiSkeleton />
-        <TableSkeleton rows={8} columns={11} />
+        <TableSkeleton rows={8} columns={12} />
       </>
     )
   }
@@ -283,6 +297,9 @@ export function ReportBody({
         <KpiTiles summary={data.summary} />
         {data.breakdowns && (
           <Breakdowns byStatus={data.breakdowns.by_status ?? []} byPriority={data.breakdowns.by_priority ?? []} />
+        )}
+        {data.area_stats && (
+          <AreaHeatMap areas={data.area_stats} selected={selectedAreas} onToggle={name => onToggleArea?.(name)} />
         )}
       </div>
       <section aria-labelledby="consolidation-preview">

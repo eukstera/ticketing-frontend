@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-08 — Consolidation: requesting-areas map and client remarks
+
+**Needs the API's Consolidated report change (`area_stats`, the `has_survey_comment` filter, `survey_comment` on each ticket row). Release the API first; until then the map stays hidden.**
+
+- **Requesting areas:** a heat-map card under the status and priority breakdowns. One tile per area that requested support, sorted by tickets (the top 3 are wide), shaded in 5 blue steps with a "Fewer … More tickets" legend. Each tile shows the ticket count, completed and overdue (red when above 0), ★ average satisfaction and average resolution time. Clicking a tile toggles that area in the requesting-area filter; the map still shows every area (it applies all other filters).
+- **Client remarks:** a "With client remarks" filter (`remarks=1` in the page URL, sent as `has_survey_comment=1` to the report and the Excel export) with a removable chip, and a "Client remarks" column after Survey in the preview table (full text on hover). The export adds the same column and an "Areas" sheet (API side).
+- Checked with tsc, eslint and Vitest (893 tests), and end to end on the local stack: tiles and numbers matched the API, clicking Pharmacy filtered to its 2 tickets and clicking again cleared it, the remarks filter listed the 2 tickets with a remark, and the phone layout shows 2 tiles per row.
+
 ## 2026-12-04 — Section Head changes the assigned personnel
 
 **Needs the API's PATCH /tickets/{ticket}/assignee and the "Reassigned Date" timeline category (migration). Release the API first.**

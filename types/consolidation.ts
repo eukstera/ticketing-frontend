@@ -45,6 +45,16 @@ export interface ConsolidationBreakdowns {
   by_concern_type?: { name: string; count: number }[]
 }
 
+/** One requesting area's numbers for the heat map. The API ignores the area filter here, so every area shows. */
+export interface AreaStat {
+  name: string
+  count: number
+  completed: number
+  overdue: number
+  avg_satisfaction: number | null
+  avg_resolution_minutes: number | null
+}
+
 export interface ConsolidationTicket {
   id: number
   ticket_number: string
@@ -62,6 +72,8 @@ export interface ConsolidationTicket {
   survey_score: number | null
   disputed: boolean
   action_taken: string | null
+  /** The requester's remark from the survey; null when none (or an older server). */
+  survey_comment?: string | null
   /** A voided blank job order: requester, priority, area and concern are empty; requested_at is the print date. */
   is_void?: boolean
   void_reason?: string | null
@@ -71,5 +83,7 @@ export interface ConsolidationTicket {
 export interface ConsolidationReport {
   summary: ConsolidationSummary
   breakdowns?: ConsolidationBreakdowns
+  /** Per requesting area, biggest first. Absent on older servers: the map is hidden. */
+  area_stats?: AreaStat[]
   tickets: PaginatedResponse<ConsolidationTicket>
 }

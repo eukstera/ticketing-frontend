@@ -25,6 +25,8 @@ export interface ConsolidationFilters {
   priority: number[]
   type: number[]
   staff: number[]
+  /** Only tickets whose survey has a client remark. */
+  withRemarks: boolean
   page: number
 }
 
@@ -66,7 +68,7 @@ export function rangeError(from: string, to: string): string | null {
 // ---- Filters <-> URL --------------------------------------------------------
 
 export function defaultFilters(today: Date = new Date()): ConsolidationFilters {
-  return { basis: 'requested', ...defaultRange(today), area: [], status: [], priority: [], type: [], staff: [], page: 1 }
+  return { basis: 'requested', ...defaultRange(today), area: [], status: [], priority: [], type: [], staff: [], withRemarks: false, page: 1 }
 }
 
 function ids(value: string | null): number[] {
@@ -107,6 +109,7 @@ export function parseFilters(sp: URLSearchParams, today: Date = new Date()): Con
     priority: ids(sp.get('priority')),
     type: ids(sp.get('type')),
     staff: ids(sp.get('staff')),
+    withRemarks: sp.get('remarks') === '1',
     page: Number.isInteger(page) && page > 1 ? page : 1,
   }
 }
@@ -125,6 +128,7 @@ export function serializeFilters(f: ConsolidationFilters, today: Date = new Date
   if (f.priority.length) sp.set('priority', f.priority.join(','))
   if (f.type.length) sp.set('type', f.type.join(','))
   if (f.staff.length) sp.set('staff', f.staff.join(','))
+  if (f.withRemarks) sp.set('remarks', '1')
   if (f.page > 1) sp.set('page', String(f.page))
   return sp.toString()
 }
@@ -140,6 +144,7 @@ export function buildQuery(f: ConsolidationFilters, { withPage = true } = {}): s
   f.priority.forEach(v => sp.append('priority_id[]', String(v)))
   f.type.forEach(v => sp.append('concern_type_id[]', String(v)))
   f.staff.forEach(v => sp.append('staff_id[]', String(v)))
+  if (f.withRemarks) sp.set('has_survey_comment', '1')
   if (withPage) {
     sp.set('page', String(f.page))
     sp.set('per_page', String(PER_PAGE))
@@ -152,7 +157,7 @@ export function filtersEqual(a: ConsolidationFilters, b: ConsolidationFilters): 
 }
 
 export function activeFilterCount(f: ConsolidationFilters): number {
-  return f.area.length + f.status.length + f.priority.length + f.type.length + f.staff.length
+  return f.area.length + f.status.length + f.priority.length + f.type.length + f.staff.length + (f.withRemarks ? 1 : 0)
 }
 
 // ---- Display ----------------------------------------------------------------
@@ -177,6 +182,12 @@ export function formatCount(value: number | null | undefined): string {
 /** A ticket's survey score as "4/5", or "—". */
 export function formatSurvey(value: number | null | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) ? `${value}/5` : DASH
+}
+
+/** Colour step 1 (palest) to 5 (darkest) from a count's share of the biggest count. */
+export function heatStep(count: number, max: number): 1 | 2 | 3 | 4 | 5 {
+  if (!(max > 0) || !(count > 0)) return 1
+  return Math.min(5, Math.max(1, Math.ceil((count / max) * 5))) as 1 | 2 | 3 | 4 | 5
 }
 
 // ---- API --------------------------------------------------------------------

@@ -7,8 +7,10 @@ import type { ConsolidationOption } from '@/types/consolidation'
 
 type ListKey = 'area' | 'status' | 'priority' | 'type' | 'staff'
 
+export const REMARKS_CHIP = 'With client remarks'
+
 export interface Chip {
-  key: ListKey
+  key: ListKey | 'remarks'
   value: string | number
   name: string
 }
@@ -31,12 +33,15 @@ export function buildChips(
     ...named('priority', f.priority, lists.priorities),
     ...named('type', f.type, lists.concern_types),
     ...named('staff', f.staff, lists.staff),
+    ...(f.withRemarks ? [{ key: 'remarks' as const, value: 1, name: REMARKS_CHIP }] : []),
   ]
 }
 
 export function withoutChip(f: ConsolidationFilters, chip: Chip): ConsolidationFilters {
-  const list = (f[chip.key] as (string | number)[]).filter(v => v !== chip.value)
-  return { ...f, [chip.key]: list, page: 1 }
+  const key = chip.key
+  if (key === 'remarks') return { ...f, withRemarks: false, page: 1 }
+  const list = (f[key] as (string | number)[]).filter(v => v !== chip.value)
+  return { ...f, [key]: list, page: 1 }
 }
 
 export default function AppliedChips({

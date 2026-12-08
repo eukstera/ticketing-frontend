@@ -42,7 +42,7 @@ export default function PreviewTable({
       aria-busy={refreshing || undefined}
       className={`overflow-x-auto rounded-xl border border-gray-200 bg-white transition-opacity ${refreshing ? 'opacity-60' : ''}`}
     >
-      <table className="w-full min-w-[960px] text-sm">
+      <table className="w-full min-w-[1100px] text-sm">
         <caption className="sr-only">Consolidated tickets</caption>
         <thead className="border-b border-gray-200 bg-gray-50">
           <tr>
@@ -56,6 +56,7 @@ export default function PreviewTable({
             <th scope="col" className={`${TH} text-right`}>Resolution time</th>
             <th scope="col" className={TH}>Within SLA</th>
             <th scope="col" className={TH}>Survey</th>
+            <th scope="col" className={TH}>Client remarks</th>
             <th scope="col" className={TH}>Action taken</th>
           </tr>
         </thead>
@@ -101,6 +102,15 @@ export default function PreviewTable({
                 <td className="px-4 py-3 text-right tabular-nums text-gray-700">{formatDuration(t.resolution_minutes)}</td>
                 <td className="px-4 py-3"><SlaCell value={t.within_sla} /></td>
                 <td className="px-4 py-3 tabular-nums text-gray-700">{formatSurvey(t.survey_score)}</td>
+                <td className="px-4 py-3 text-gray-700">
+                  {t.survey_comment ? (
+                    <span className="block max-w-[16rem] truncate" title={t.survey_comment}>
+                      {t.survey_comment}
+                    </span>
+                  ) : (
+                    DASH
+                  )}
+                </td>
                 <td className="px-4 py-3 text-gray-700">
                   {t.is_void ? (
                     <span

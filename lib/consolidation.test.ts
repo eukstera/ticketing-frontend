@@ -69,6 +69,7 @@ describe('parseFilters / serializeFilters', () => {
       priority: [2],
       type: [4, 5],
       staff: [9],
+      withRemarks: true,
       page: 3,
     }
     const qs = serializeFilters(f, TODAY)
