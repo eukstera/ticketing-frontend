@@ -198,7 +198,8 @@ async function request<T>(
   const res = await send(endpoint, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      // A FormData body sets its own multipart Content-Type (with the boundary).
+      ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       Accept: 'application/json',
       ...baseHeaders(),
       ...(options.headers || {}),
@@ -257,6 +258,13 @@ export const api = {
 
   get: <T>(endpoint: string, opts?: Opts) =>
     request<T>(endpoint, { method: 'GET', signal: opts?.signal }),
+
+  put: <T>(endpoint: string, body: unknown, opts?: Opts) =>
+    request<T>(endpoint, { method: 'PUT', body: JSON.stringify(body), signal: opts?.signal }),
+
+  /** Multipart upload (a file field). */
+  postForm: <T>(endpoint: string, body: FormData, opts?: Opts) =>
+    request<T>(endpoint, { method: 'POST', body, signal: opts?.signal }),
 
   patch: <T>(endpoint: string, body: unknown, opts?: Opts) =>
     request<T>(endpoint, { method: 'PATCH', body: JSON.stringify(body), signal: opts?.signal }),

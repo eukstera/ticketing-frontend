@@ -392,4 +392,9 @@ export const ADMIN_EXTRA_PAGES: { slug: string; title: string; description: stri
     title: 'Deleted tickets',
     description: 'Tickets a Section Head deleted. Restore one to put it back.',
   },
+  {
+    slug: 'ringtones',
+    title: 'Ringtones',
+    description: 'Sounds for the new-ticket alarm. Upload your own and set the default for each department.',
+  },
 ]

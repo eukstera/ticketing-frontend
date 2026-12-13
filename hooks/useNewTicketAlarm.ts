@@ -2,15 +2,25 @@
 
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from '@/components/Toast'
-import { getAlarmState, playAlarm, subscribeAlarm, unlockAudio, type AlarmState } from '@/lib/alarm'
+import {
+  applyRingtoneSettings,
+  getAlarmState,
+  playAlarm,
+  resetRingtoneSettings,
+  subscribeAlarm,
+  unlockAudio,
+  type AlarmState,
+} from '@/lib/alarm'
 import { getToken, subscribeAuth } from '@/lib/auth'
 import { addNotifications, clearNotifications } from '@/lib/notifications'
 import {
   canReceiveTicketAlarm,
   describeNewTickets,
   getNewTickets,
+  isUrgentTicket,
   type NewTicket,
 } from '@/lib/newTickets'
+import { getMyRingtone } from '@/lib/ringtones'
 import { createNewTicketWatcher } from '@/lib/newTicketWatcher'
 import { useUser } from '@/hooks/useUser'
 
@@ -22,7 +32,7 @@ const TOAST_SUBJECT_MAX = 60
 // user, since the toast already covers that case.
 function announce(tickets: NewTicket[]) {
   addNotifications(tickets)
-  playAlarm()
+  playAlarm({ urgent: tickets.some(isUrgentTicket) })
   toast(describeNewTickets(tickets, TOAST_SUBJECT_MAX), 'info', TOAST_MS)
 
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
@@ -39,6 +49,20 @@ function announce(tickets: NewTicket[]) {
   } catch {
     // Some mobile browsers only allow notifications from a service worker.
   }
+}
+
+// The user's ringtone settings are loaded once per sign-in; an error leaves the
+// on/off in localStorage and the default sounds in place.
+let settingsLoaded = false
+
+function loadRingtoneSettings() {
+  if (settingsLoaded) return
+  settingsLoaded = true
+  getMyRingtone()
+    .then(res => applyRingtoneSettings(res.result.ringtone))
+    .catch(() => {
+      settingsLoaded = false
+    })
 }
 
 // One watcher for the whole app: every page mounts its own NavBar, and a
@@ -69,11 +93,18 @@ export function useNewTicketAlarm(): { eligible: boolean; state: AlarmState } {
     else watcher?.stop()
   }, [eligible])
 
-  // The next person to sign in on this browser must not see this list.
+  useEffect(() => {
+    if (eligible && getToken()) loadRingtoneSettings()
+  }, [eligible])
+
+  // The next person to sign in on this browser must not see this list or hear these sounds.
   useEffect(() => {
     if (!eligible) return
     return subscribeAuth(() => {
-      if (!getToken()) clearNotifications()
+      if (getToken()) return
+      clearNotifications()
+      resetRingtoneSettings()
+      settingsLoaded = false
     })
   }, [eligible])
 

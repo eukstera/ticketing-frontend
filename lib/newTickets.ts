@@ -10,6 +10,8 @@ export interface NewTicket {
   subject: string | null
   name_of_area: string | null
   priority: string | null
+  /** Sent by newer API versions; not used (priorities are editable, so the label decides). */
+  priority_id?: number | null
   requester: string | null
   created_at: string
 }
@@ -25,6 +27,16 @@ export interface NewTicketsResult {
 /** Only IT-department users and Section Heads get the alarm (the API 403s everyone else). */
 export function canReceiveTicketAlarm(user: AuthUser | null | undefined): boolean {
   return user?.department_id === IT_DEPARTMENT_ID || isAdmin(user)
+}
+
+// The urgent priorities, by exact label (priorities are editable in Admin, so ids can't
+// be relied on). "Important but not urgent" contains the word but is not urgent, so
+// there is no substring match. Engineering's "Urgent" matches too.
+const URGENT_PRIORITY_LABELS = ['urgent', 'urgent & ihomis related']
+
+/** "Urgent" and "Urgent & IHOMIS Related" tickets ring the user's Urgent sound. */
+export function isUrgentTicket(ticket: Pick<NewTicket, 'priority'>): boolean {
+  return URGENT_PRIORITY_LABELS.includes(ticket.priority?.trim().toLowerCase() ?? '')
 }
 
 export const NO_SUBJECT = '(No subject)'

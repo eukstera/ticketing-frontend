@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Bell, BellRing, Volume2, VolumeX } from 'lucide-react'
-import { previewAlarm, setAlarmEnabled } from '@/lib/alarm'
+import { hasLoadedRingtoneSettings, previewAlarm, setAlarmEnabled, stopAlarmRepeat } from '@/lib/alarm'
+import { saveMyRingtone } from '@/lib/ringtones'
 import { relativeTime } from '@/lib/format'
 import {
   getNotifications,
@@ -76,13 +77,28 @@ export default function NotificationBell() {
   if (!eligible) return null
 
   function toggleOpen() {
+    // Looking at the new tickets ends a repeating alarm.
+    if (!open) stopAlarmRepeat()
     setNow(Date.now())
     setOpen(o => !o)
   }
 
+  // The choice is kept in this browser at once and saved to the account as "enabled"
+  // only, so the sounds stay as they are (a department default is not turned into a
+  // personal choice). If that save fails the browser setting still holds.
+  function saveEnabled(enabled: boolean) {
+    if (!hasLoadedRingtoneSettings()) return
+    saveMyRingtone({ enabled }).catch(err => console.error(err))
+  }
+
   function toggleSound() {
-    if (state !== 'off') return setAlarmEnabled(false)
+    if (state !== 'off') {
+      setAlarmEnabled(false)
+      saveEnabled(false)
+      return
+    }
     setAlarmEnabled(true)
+    saveEnabled(true)
     void previewAlarm()
     requestNotificationPermission()
   }
@@ -148,7 +164,10 @@ export default function NotificationBell() {
               </button>
               <button
                 type="button"
-                onClick={markAllRead}
+                onClick={() => {
+                  stopAlarmRepeat()
+                  markAllRead()
+                }}
                 disabled={unread === 0}
                 className={`rounded-md px-2 py-1 text-xs font-medium text-blue-600 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-gray-400 disabled:hover:bg-transparent ${FOCUS_RING}`}
               >
@@ -172,6 +191,7 @@ export default function NotificationBell() {
                   <Link
                     href={`/tickets/${n.id}`}
                     onClick={() => {
+                      stopAlarmRepeat()
                       markRead(n.id)
                       setOpen(false)
                     }}

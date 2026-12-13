@@ -12,7 +12,9 @@ import { CardSkeleton } from '@/components/ui/Skeleton'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { useHydrated } from '@/hooks/useHydrated'
 import { useUser } from '@/hooks/useUser'
+import RingtoneSettingsSection from '@/components/RingtoneSettingsSection'
 import { saveUser } from '@/lib/auth'
+import { canReceiveTicketAlarm } from '@/lib/newTickets'
 import { FieldErrors, getErrorMessage, isApiError } from '@/lib/api'
 import { PASSWORD_RULES, changePassword, updateProfile, validateNewPassword } from '@/lib/profile'
 import Field, { fieldClass } from '@/components/ui/Field'
@@ -276,7 +278,10 @@ export default function ProfilePage() {
           )}
         </section>
 
-        <section aria-labelledby="password-heading" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
+        {/* Only people who get the new-ticket alarm (IT staff and Section Heads) have a sound to set. */}
+        {canReceiveTicketAlarm(user) && <RingtoneSettingsSection />}
+
+        <section aria-labelledby="password-heading"className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
           <h2 id="password-heading" className="mb-4 text-sm font-semibold text-gray-800">
             Change password
           </h2>

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-14 — Ringtones for the new-ticket alarm
+
+**Needs the API's ringtone endpoints (`/me/ringtone`, `/ringtones`, `/ringtones/{id}/file`, `/admin/ringtone-default`, `/admin/ringtones`). Release the API first; until then the alarm keeps working with the chime and the browser's on/off.**
+
+- **Sounds:** the alarm now has five built-in sounds, all made in the browser (no files, no CDN): Chime (the current sound, unchanged), Bell, Beep, Ding-dong and Alert (sharper, for Urgent). A person can also pick a sound a Section Head uploaded.
+- **Profile › Notification sound** (IT staff and Section Heads): a sound picker and a separate "Urgent tickets" picker, each with Preview; a volume slider; "Repeat until I open it" (rings again every 10 s for up to 2 minutes, until the bell or a ticket is opened); and on/off. Each picker also offers "Use department default" (clears the personal choice). Saved with PUT /me/ringtone.
+- **Urgent tickets** ring the Urgent sound (Alert by default): both "Urgent" and "Urgent & IHOMIS Related" (not "Important but not urgent").
+- **Admin › Ringtones** (Section Heads): upload a sound (MP3, OGG or WAV, up to 500 KB; type and size are checked before sending), preview or deactivate uploaded sounds, and set a department's default sounds (pre-filled from what the department has now; "No default" clears one).
+- **The bell's Sound on/off** still works as before, and now also saves "enabled" to the account. If the account can't be reached, the browser setting still holds.
+- The settings load after sign-in. If that fails, the alarm uses the chime and the browser's on/off.
+- Uploaded sounds are fetched with the user's token (the files are not public) and kept decoded in memory, so each is downloaded once per page load.
+- Checked with tsc, eslint and Vitest.
+
 ## 2026-12-08 — Consolidation: requesting-areas map and client remarks
 
 **Needs the API's Consolidated report change (`area_stats`, the `has_survey_comment` filter, `survey_comment` on each ticket row). Release the API first; until then the map stays hidden.**
