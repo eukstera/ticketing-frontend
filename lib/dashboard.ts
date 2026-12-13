@@ -10,6 +10,8 @@ export interface DashboardOverview {
   false_alarm?: number
   /** Completed by staff, waiting for the requester to confirm. */
   pending_confirmation?: number
+  /** Tickets on hold (status Pending); absent on an older server. */
+  pending?: number
 }
 
 export interface DashboardPriorityStats {

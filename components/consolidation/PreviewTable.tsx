@@ -1,6 +1,7 @@
 // The paged preview of the consolidated tickets.
 import Link from 'next/link'
 import { Check, X } from 'lucide-react'
+import { statusLabel } from '@/lib/statuses'
 import Avatar from '@/components/ui/Avatar'
 import { DASH, formatSurvey } from '@/lib/consolidation'
 import { formatDateTimeText, formatDuration } from '@/lib/format'
@@ -29,6 +30,11 @@ export function SlaCell({ value }: { value: boolean | null }) {
   )
 }
 
+/** The API sends the take and resolve times on each row (an older one doesn't). */
+function hasClocks(tickets: ConsolidationTicket[]): boolean {
+  return tickets.some(t => t.take_minutes !== undefined || t.resolve_minutes !== undefined)
+}
+
 export default function PreviewTable({
   tickets,
   refreshing,
@@ -37,12 +43,13 @@ export default function PreviewTable({
   /** A page change is loading: dim the rows instead of swapping to a skeleton. */
   refreshing?: boolean
 }) {
+  const clocks = hasClocks(tickets)
   return (
     <div
       aria-busy={refreshing || undefined}
       className={`overflow-x-auto rounded-xl border border-gray-200 bg-white transition-opacity ${refreshing ? 'opacity-60' : ''}`}
     >
-      <table className="w-full min-w-[1100px] text-sm">
+      <table className={`w-full text-sm ${clocks ? 'min-w-[1300px]' : 'min-w-[1100px]'}`}>
         <caption className="sr-only">Consolidated tickets</caption>
         <thead className="border-b border-gray-200 bg-gray-50">
           <tr>
@@ -54,6 +61,8 @@ export default function PreviewTable({
             <th scope="col" className={TH}>Status</th>
             <th scope="col" className={TH}>Handled by</th>
             <th scope="col" className={`${TH} text-right`}>Resolution time</th>
+            {clocks && <th scope="col" className={`${TH} text-right`}>Time to take</th>}
+            {clocks && <th scope="col" className={`${TH} text-right`}>Time to resolve</th>}
             <th scope="col" className={TH}>Within SLA</th>
             <th scope="col" className={TH}>Survey</th>
             <th scope="col" className={TH}>Client remarks</th>
@@ -87,7 +96,7 @@ export default function PreviewTable({
                   )}
                 </td>
                 <td className="px-4 py-3">
-                  <span className={`${statusBadgeClass(t.status)} px-2.5`}>{t.status}</span>
+                  <span className={`${statusBadgeClass(t.status)} px-2.5`}>{statusLabel(t.status)}</span>
                 </td>
                 <td className="px-4 py-3">
                   {t.handled_by ? (
@@ -100,6 +109,8 @@ export default function PreviewTable({
                   )}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums text-gray-700">{formatDuration(t.resolution_minutes)}</td>
+                {clocks && <td className="px-4 py-3 text-right tabular-nums text-gray-700">{formatDuration(t.take_minutes)}</td>}
+                {clocks && <td className="px-4 py-3 text-right tabular-nums text-gray-700">{formatDuration(t.resolve_minutes)}</td>}
                 <td className="px-4 py-3"><SlaCell value={t.within_sla} /></td>
                 <td className="px-4 py-3 tabular-nums text-gray-700">{formatSurvey(t.survey_score)}</td>
                 <td className="px-4 py-3 text-gray-700">

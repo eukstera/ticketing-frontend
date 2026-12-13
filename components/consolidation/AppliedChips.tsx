@@ -2,6 +2,7 @@
 
 // Removable chips for the APPLIED filters (never the unapplied draft).
 import { X } from 'lucide-react'
+import { statusLabel } from '@/lib/statuses'
 import type { ConsolidationFilters } from '@/lib/consolidation'
 import type { ConsolidationOption } from '@/types/consolidation'
 
@@ -26,7 +27,7 @@ export function buildChips(
   // Area chips are names already; the others are ids, so wait for the options
   // (a missing list) instead of showing raw ids.
   const named = (key: ListKey, values: number[], list: ConsolidationOption[] | undefined): Chip[] =>
-    list ? values.map(v => ({ key, value: v, name: nameOf(list, v) })) : []
+    list ? values.map(v => ({ key, value: v, name: key === 'status' ? statusLabel(nameOf(list, v)) : nameOf(list, v) })) : []
   return [
     ...f.area.map(v => ({ key: 'area' as const, value: v, name: v })),
     ...named('status', f.status, lists.statuses),

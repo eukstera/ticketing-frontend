@@ -188,7 +188,7 @@ describe('rejected ticket display', () => {
 })
 
 describe('status badges stay on one line', () => {
-  const STATUSES = ['Open', 'In-progress', 'Completed', 'Overdue', 'False Alarm', 'Something New']
+  const STATUSES = ['Open', 'In-progress', 'Pending', 'Completed', 'Overdue', 'False Alarm', 'Something New']
   const badgeFor = (status: string) =>
     renderToString(<StatusCell ticket={{ status } as unknown as DepartmentTicket} />)
 
@@ -197,7 +197,7 @@ describe('status badges stay on one line', () => {
     expect(html).toContain('whitespace-nowrap')
     expect(html).toContain('inline-flex')
     expect(html).toContain('shrink-0')
-    expect(html).toContain(`>${status}<`)
+    expect(html).toContain(`>${status === 'In-progress' ? 'Processing' : status}<`)
   })
 
   it('gives every status the same size, padding and font as "Open"', () => {

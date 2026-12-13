@@ -13,6 +13,26 @@
 - Uploaded sounds are fetched with the user's token (the files are not public) and kept decoded in memory, so each is downloaded once per page load.
 - Checked with tsc, eslint and Vitest.
 
+## 2026-12-14 — Time to take and time to resolve
+
+**Needs the API's phase 2 (the take and resolve clocks on list rows and the ticket, `take_late=1` on the lists, `avg_take_minutes` / `avg_resolve_minutes` in Consolidation). Release the API first; until then none of the new lines show.**
+
+- **Open tickets:** the lists show "Take within 2h 10m" (working time left) under the status; once late it becomes a red "Late to take" badge with "late by 1h 5m". The ticket page adds "Take by <date and time>". Open tickets are no longer styled Overdue: Overdue now means late to resolve.
+- **Taken tickets:** the ticket page shows "Taken in 5h 20m" (with "(late)" when it was) and "N working days on hold". The due date shown is the new resolve due date, which includes the hold days.
+- **Lists:** a "Late to take" filter pill (`take_late=1` in the page URL and the request).
+- **Consolidation:** new tiles "Avg. time to take" and "Avg. time to resolve (excl. holds)" next to the existing "Avg. resolution time" (kept), and a "take … · resolve …" line on each requesting-area tile.
+- Checked with tsc, eslint and Vitest. Not yet checked against the real API.
+
+## 2026-12-13 — Pending (waiting for parts) and "Processing"
+
+**Needs the API's hold/resume (new status "Pending" id 9, POST /tickets/{id}/hold and /resume, `can_hold` / `can_resume`, the "On Hold Date" and "Resumed Date" categories). Release the API first.**
+
+- **Put on hold / Resume work:** where the API says `can_hold`, a Processing or Overdue ticket has a **Put on hold** button (ticket page and both lists). The dialog "Put ticket <number> on hold" takes a required reason (5-255, with a counter) and an optional expected date (not in the past); the API's field errors show under each field. A Pending ticket shows an orange banner "On hold since <date> by <name>: <reason>. Expected <date>." and, where the API says `can_resume`, **Resume work** (optional note). Complete is not offered while Pending.
+- **Lists and dashboard:** an orange "Pending" status pill/filter, badge, Consolidation bar and filter option, and a Pending tile on the dashboard. The elapsed timer of a Pending ticket reads "On hold" and stays still. The ticket history shows "Put on hold by <name>" with the reason and expected date, and "Resumed by <name>" with the note. A Section Head can change the assigned personnel of a Pending ticket.
+- **"In-progress" now reads "Processing"** everywhere people see it (badges, pills, filters, dashboard, Consolidation). The API and database keep "In-progress"; one helper (`statusLabel` in `lib/statuses.ts`) does the display.
+- **Under the hood:** the status rules (complete, false alarm, job order, change assignee, the list actions and info) now compare status ids through one shared map (`lib/statuses.ts`) instead of label text. Behaviour is unchanged; a job order can also be downloaded for a Pending ticket.
+- Checked with tsc, eslint and Vitest (984 tests). Not yet checked against the real API.
+
 ## 2026-12-08 — Consolidation: requesting-areas map and client remarks
 
 **Needs the API's Consolidated report change (`area_stats`, the `has_survey_comment` filter, `survey_comment` on each ticket row). Release the API first; until then the map stays hidden.**

@@ -1,4 +1,4 @@
-// Nine KPI tiles. Static (not links), so they are plain divs with StatCard's shell.
+// KPI tiles. Static (not links), so they are plain divs with StatCard's shell.
 import { Skeleton } from '@/components/ui/Skeleton'
 import { formatCount, formatPercent, formatScore } from '@/lib/consolidation'
 import { formatDuration } from '@/lib/format'
@@ -27,6 +27,13 @@ export function buildTiles(s: ConsolidationSummary): Tile[] {
     { label: 'Completed', value: formatCount(s.completed), className: tone('Completed') },
     { label: 'Within SLA', value: dash(formatPercent(s.within_sla_percent)), className: NEUTRAL },
     { label: 'Avg. resolution time', value: dash(formatDuration(s.avg_resolution_minutes)), className: NEUTRAL },
+    // The two service clocks; an older API sends neither, so the tiles stay away.
+    ...(s.avg_take_minutes !== undefined
+      ? [{ label: 'Avg. time to take', value: dash(formatDuration(s.avg_take_minutes)), className: NEUTRAL }]
+      : []),
+    ...(s.avg_resolve_minutes !== undefined
+      ? [{ label: 'Avg. time to resolve (excl. holds)', value: dash(formatDuration(s.avg_resolve_minutes)), className: NEUTRAL }]
+      : []),
     { label: 'Overdue', value: formatCount(s.overdue), className: tone('Overdue') },
     {
       label: 'False alarm rate',
@@ -40,7 +47,7 @@ export function buildTiles(s: ConsolidationSummary): Tile[] {
   ]
 }
 
-// 9 tiles: a 3x3 from md up; on phones (2 columns) the last one spans both.
+// 9 tiles (11 with the take and resolve clocks): 3 columns from md up; on phones (2 columns) the last one spans both.
 const LAST_TILE = 'col-span-2 md:col-span-1'
 const GRID = 'grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 md:gap-5'
 

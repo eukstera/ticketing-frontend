@@ -33,7 +33,7 @@ export interface DateActivity {
   remarks?: string | null
 }
 
-export interface DepartmentTicket {
+export interface DepartmentTicket extends TicketClocks {
   id: number
   ticket_number: string
   type_of_tech_support: string | null
@@ -48,6 +48,13 @@ export interface DepartmentTicket {
   department: string
   department_id: number
   status_id?: number // Phase 2 BE
+  /** The API's say on the Put on hold / Resume buttons for this user; absent on an older server. */
+  can_hold?: boolean
+  can_resume?: boolean
+  /** Working days on hold so far. */
+  on_hold_days?: number
+  /** The hold itself; list rows only carry it from phase 2, and carry no date_activities, so a Pending row may have none. */
+  hold?: HoldInfo | null
   priority_id?: number // Phase 2 BE
   date_activities: DateActivity[]
   requested_activity: ActivityInfo | null
@@ -233,11 +240,49 @@ export interface BlankJobOrderInfo {
   filled_in_at: string | null
 }
 
-export interface TicketDetail {
+/**
+ * The two service clocks the API sends on list rows and the detail (all optional: an older API has none).
+ * Take: working time from the request to the take target; resolve: due date with hold days added.
+ */
+export interface TicketClocks {
+  /** The real instant the ticket must be taken by (working hours counted by the API). */
+  take_due_at?: string | null
+  /** Working minutes left to take it: negative once late, null once taken. */
+  take_remaining_minutes?: number | null
+  /** The take target in working minutes (240). */
+  take_target_minutes?: number | null
+  /** True only for an Open ticket past the target. */
+  is_take_late?: boolean
+  /** null while Open; whether it was taken late, once taken. */
+  was_take_late?: boolean | null
+  resolve_due_at?: string | null
+  /** Wall-clock minutes from the request until it was taken; null until taken. */
+  take_minutes?: number | null
+  /** Minutes to resolve, net of holds; null until Completed or Pending Confirmation. */
+  resolve_minutes?: number | null
+}
+
+/** A ticket put on hold (status Pending) while it waits for parts. */
+export interface HoldInfo {
+  reason: string
+  /** YYYY-MM-DD, if the staff gave one. */
+  expected_date: string | null
+  held_at: string
+  held_by: { id: number; name: string }
+}
+
+export interface TicketDetail extends TicketClocks {
   id: number
   ticket_number: string
   department: { id: number; name: string }
   status: { id: number; label: string }
+  /** Why and since when a Pending ticket is on hold; null otherwise. */
+  hold?: HoldInfo | null
+  /** Working days on hold so far. */
+  on_hold_days?: number
+  /** The API's say on the Put on hold / Resume buttons for this user. */
+  can_hold?: boolean
+  can_resume?: boolean
   priority: { id: number; level: string; sla_days: number }
   type: 'IT' | 'Engineering'
   details: TicketDetails
@@ -248,7 +293,7 @@ export interface TicketDetail {
   due_at: string | null
   timeline: {
     id: number
-    category: 'Requested Date' | 'Assigned Date' | 'Completed Date' | 'False Alarm Date' | 'Reopened Date' | 'Confirmed Date' | 'Disputed Date' | 'Auto-closed Date' | 'Blank JO Printed Date' | 'Filled In Date' | 'Void Date'
+    category: 'Requested Date' | 'Assigned Date' | 'Completed Date' | 'False Alarm Date' | 'Reopened Date' | 'Confirmed Date' | 'Disputed Date' | 'Auto-closed Date' | 'Blank JO Printed Date' | 'Filled In Date' | 'Void Date' | 'On Hold Date' | 'Resumed Date'
     user: string | null
     created_at: string
     remarks?: string | null

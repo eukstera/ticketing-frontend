@@ -1,5 +1,6 @@
 'use client'
 
+import { statusLabel } from '@/lib/statuses'
 import { useEffect, useRef, useState } from 'react'
 import { Inbox, Lock, Search, SearchX } from 'lucide-react'
 import AdminShell from '@/components/admin/AdminShell'
@@ -223,7 +224,7 @@ export default function DeletedTicketsPage() {
                                 (STATUS_STYLES[row.status] ?? STATUS_FALLBACK).badge
                               }`}
                             >
-                              {row.status}
+                              {statusLabel(row.status)}
                             </span>
                           </td>
                           <td className="px-4 py-3 text-gray-700">{row.department || dash}</td>

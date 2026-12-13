@@ -5,6 +5,7 @@
 // applied filters change, so the draft always starts equal to what is applied.
 import { useId, useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
+import { statusLabel } from '@/lib/statuses'
 import Field, { FieldGroup, fieldClass } from '@/components/ui/Field'
 import MultiSelect, { type MultiSelectOption } from '@/components/ui/MultiSelect'
 import { activeFilterCount, defaultFilters, filtersEqual, rangeError, type ConsolidationFilters } from '@/lib/consolidation'
@@ -19,8 +20,12 @@ export type OptionsState =
 const BASIS_LABELS: Record<string, string> = { requested: 'Requested date', completed: 'Completed date' }
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
 
-function toOptions(list: ConsolidationOption[] | undefined, chip?: (name: string) => string): MultiSelectOption<number>[] {
-  return (list ?? []).map(o => ({ value: Number(o.id), label: o.name, chipClass: chip?.(o.name) }))
+function toOptions(
+  list: ConsolidationOption[] | undefined,
+  chip?: (name: string) => string,
+  display: (name: string) => string = n => n
+): MultiSelectOption<number>[] {
+  return (list ?? []).map(o => ({ value: Number(o.id), label: display(o.name), chipClass: chip?.(o.name) }))
 }
 
 export default function FilterPanel({
@@ -51,7 +56,7 @@ export default function FilterPanel({
     .filter(o => o.id === 'requested' || o.id === 'completed')
 
   const areaOptions: MultiSelectOption<string>[] = (data?.requesting_areas ?? []).map(o => ({ value: String(o.id), label: o.name }))
-  const statusOptions = toOptions(data?.statuses, n => (STATUS_STYLES[n] ?? STATUS_FALLBACK).badge)
+  const statusOptions = toOptions(data?.statuses, n => (STATUS_STYLES[n] ?? STATUS_FALLBACK).badge, statusLabel)
   const priorityOptions = toOptions(data?.priorities, n => (PRIORITY_STYLES[n] ?? PRIORITY_FALLBACK).pill)
 
   function submit(e: React.FormEvent) {

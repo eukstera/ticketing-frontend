@@ -55,6 +55,14 @@ export const STATUS_STYLES: Record<string, StatusStyle> = {
     card: 'bg-teal-100 border-teal-200 text-teal-700 hover:bg-teal-200',
     solid: 'bg-teal-500',
   },
+  // Waiting for parts (on hold): orange, distinct from Processing amber, Overdue red and Pending Confirmation teal.
+  Pending: {
+    badge: 'bg-orange-100 text-orange-800',
+    pill: 'bg-orange-50 text-orange-700 border-orange-300',
+    ring: 'ring-orange-400',
+    card: 'bg-orange-100 border-orange-200 text-orange-700 hover:bg-orange-200',
+    solid: 'bg-orange-500',
+  },
   // A rejected request: violet, so it never reads as Overdue (red) or In-progress (amber).
   'False Alarm': {
     badge: 'bg-violet-100 text-violet-800',

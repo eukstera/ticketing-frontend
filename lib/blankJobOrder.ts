@@ -1,9 +1,10 @@
 import { isAdmin, isEncoder, type AuthUser } from '@/lib/auth'
 import { IT_DEPARTMENT_ID } from '@/lib/constants'
+import { STATUS_API_LABEL, STATUS_ID, isStatus } from '@/lib/statuses'
 import type { DepartmentTicket } from '@/types'
 
-export const BLANK_STATUS = 'Blank'
-export const VOID_STATUS = 'Void'
+export const BLANK_STATUS = STATUS_API_LABEL[STATUS_ID.BLANK]
+export const VOID_STATUS = STATUS_API_LABEL[STATUS_ID.VOID]
 
 export const VOID_REASON_MIN = 5
 export const VOID_REASON_MAX = 255
@@ -32,7 +33,7 @@ export function canPrintBlank(user: AuthUser | null | undefined): boolean {
 
 /** Member of the ticket's department or a Section Head, and not an Section Secretary. */
 function isBlankStaff(ticket: BlankTicket, user: AuthUser | null | undefined): user is AuthUser {
-  if (!user || isEncoder(user) || ticket.status !== BLANK_STATUS) return false
+  if (!user || isEncoder(user) || !isStatus(ticket, STATUS_ID.BLANK)) return false
   return user.department_id === ticket.department_id || isAdmin(user)
 }
 

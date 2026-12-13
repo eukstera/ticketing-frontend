@@ -1,19 +1,20 @@
 import { isAdmin, isEncoder, type AuthUser } from '@/lib/auth'
 import { latestActivity } from '@/lib/falseAlarm'
+import { STATUS_API_LABEL, STATUS_ID, isStatus } from '@/lib/statuses'
 import type { CompletionResult, ConfirmationInfo, ConfirmationMail, ConfirmationState, DateActivity, DepartmentTicket } from '@/types'
 
 // Completing a ticket no longer closes it: the requester is asked to confirm
 // ("Pending Confirmation") until they do, a Section Head closes it for them,
 // or it closes itself after a while. Staff-side rules and wording live here.
 
-export const PENDING_CONFIRMATION_STATUS = 'Pending Confirmation'
+export const PENDING_CONFIRMATION_STATUS = STATUS_API_LABEL[STATUS_ID.PENDING_CONFIRMATION]
 export const NOTES_MIN = 10
 export const NOTES_MAX = 2000
 export const CLOSE_REASON_MIN = 5
 export const CLOSE_REASON_MAX = 500
 
 export function isPendingConfirmation(status: string): boolean {
-  return status === PENDING_CONFIRMATION_STATUS
+  return isStatus({ status }, STATUS_ID.PENDING_CONFIRMATION)
 }
 
 function validateLength(value: string, min: number, max: number, what: string): string | null {

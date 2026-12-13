@@ -343,7 +343,7 @@ describe('ConfirmationPanel', () => {
     expect(html).toContain('Reported as not fixed by the requester')
     expect(html).toContain('role="alert"')
     expect(html).toContain('Still no network')
-    expect(html).toContain('back In-progress')
+    expect(html).toContain('back to Processing')
     expect(html).toContain('via the email link')
     expect(html).not.toContain('Closes automatically')
   })

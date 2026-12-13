@@ -1,14 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { Ban, Mail, Pencil, Printer, RotateCcw, UserCheck, XCircle } from 'lucide-react'
+import { Ban, Mail, Pause, Pencil, Play, Printer, RotateCcw, UserCheck, XCircle } from 'lucide-react'
 import { DepartmentTicket } from '@/types'
+import { STATUS_ID, isStatus } from '@/lib/statuses'
 import { useUser } from '@/hooks/useUser'
 import { isEncoder } from '@/lib/auth'
 import { canAssign } from '@/lib/assign'
-import { BLANK_STATUS, VOID_STATUS, canFillBlank, canReprintBlank, canVoid } from '@/lib/blankJobOrder'
+import { canFillBlank, canReprintBlank, canVoid } from '@/lib/blankJobOrder'
 import { canCompleteTicket } from '@/lib/complete'
-import { FALSE_ALARM_STATUS, canMarkFalseAlarm, canReopen } from '@/lib/falseAlarm'
+import { canMarkFalseAlarm, canReopen } from '@/lib/falseAlarm'
 import { canCloseOnBehalf, canResendConfirmation, isPendingConfirmation } from '@/lib/confirmation'
 import { canDownloadJobOrder } from '@/lib/jobOrder'
 import type { JobOrderFormat } from '@/lib/jobOrderFormat'
@@ -32,8 +33,10 @@ export default function ActionCell({
   resending = false,
   onCloseOnBehalf,
   onVoid,
+  onHold,
+  onResume,
 }: {
-  ticket: Pick<DepartmentTicket, 'id' | 'status' | 'department_id' | 'assigned_activity'> & {
+  ticket: Pick<DepartmentTicket, 'id' | 'status' | 'department_id' | 'assigned_activity' | 'can_hold' | 'can_resume'> & {
     requester_email?: string | null
   }
   /** Used in the buttons' accessible names ("Take ticket 10-001-2026"). */
@@ -58,6 +61,10 @@ export default function ActionCell({
   onCloseOnBehalf?: (id: number) => void
   /** Cancel a Blank ticket (IT staff and Heads). */
   onVoid?: (id: number) => void
+  /** Put a Processing or Overdue ticket on hold while it waits for parts (where the API says can_hold). */
+  onHold?: (id: number) => void
+  /** Take a Pending ticket back to work (where the API says can_resume). */
+  onResume?: (id: number) => void
 }) {
   const user = useUser()
   const suffix = ticketNumber ? ` ${ticketNumber}` : ''
@@ -90,14 +97,27 @@ export default function ActionCell({
       onDownload={format => onDownloadJo?.(ticket.id, format)}
     />
   )
+  // The API decides who may put a ticket on hold or resume it.
+  const canHold = !!onHold && !!ticket.can_hold
+  const holdButton = canHold && (
+    <button
+      type="button"
+      onClick={() => onHold?.(ticket.id)}
+      aria-label={`Put ticket${suffix} on hold`}
+      className={`${btnSecondary} ${btnSm} ${nowrap}`}
+    >
+      <Pause size={12} aria-hidden="true" />
+      Put on hold
+    </button>
+  )
   // Wraps on narrow cards instead of overflowing.
   const row = 'flex flex-wrap items-center gap-2'
 
   // A Void ticket is finished and has no job order.
-  if (ticket.status === VOID_STATUS) return <span className="text-gray-500 text-xs">—</span>
+  if (isStatus(ticket, STATUS_ID.VOID)) return <span className="text-gray-500 text-xs">—</span>
 
   // Reserved number, form not filled in yet: fill in, print again, cancel, or reject.
-  if (ticket.status === BLANK_STATUS) {
+  if (isStatus(ticket, STATUS_ID.BLANK)) {
     const canFill = canFillBlank(ticket, user)
     const canReprint = !!onDownloadJo && canReprintBlank(ticket, user)
     const canCancel = !!onVoid && canVoid(ticket, user)
@@ -142,7 +162,7 @@ export default function ActionCell({
     )
   }
 
-  if (ticket.status === 'Open') {
+  if (isStatus(ticket, STATUS_ID.OPEN)) {
     if (!isMember && !canReject && !canJo) return null
     return (
       <div className={row}>
@@ -175,7 +195,7 @@ export default function ActionCell({
   }
 
   // Only a Section Head may undo a rejection, never the handling staff.
-  if (ticket.status === FALSE_ALARM_STATUS && onReopen && canReopen(ticket, user)) {
+  if (isStatus(ticket, STATUS_ID.FALSE_ALARM) && onReopen && canReopen(ticket, user)) {
     return (
       <button
         type="button"
@@ -190,18 +210,19 @@ export default function ActionCell({
   }
 
   // An overdue request can still be rejected, taken or not.
-  if (ticket.status === 'Overdue' && (canReject || canJo)) {
+  if (isStatus(ticket, STATUS_ID.OVERDUE) && (canReject || canJo || canHold)) {
     return (
       <div className={row}>
+        {holdButton}
         {falseAlarmButton}
         {jobOrderButton}
       </div>
     )
   }
 
-  if (ticket.status === 'In-progress') {
+  if (isStatus(ticket, STATUS_ID.IN_PROGRESS)) {
     const canComplete = canCompleteTicket(ticket, user)
-    if (!canComplete && !canJo && !canReject) return null
+    if (!canComplete && !canJo && !canReject && !canHold) return null
     return (
       <div className={row}>
         {canComplete && (
@@ -214,7 +235,30 @@ export default function ActionCell({
             Complete
           </button>
         )}
+        {holdButton}
         {falseAlarmButton}
+        {jobOrderButton}
+      </div>
+    )
+  }
+
+  // Waiting for parts: nothing to complete until work resumes. The job order still prints.
+  if (isStatus(ticket, STATUS_ID.PENDING)) {
+    const canContinue = !!onResume && !!ticket.can_resume
+    if (!canContinue && !canJo) return <span className="text-gray-500 text-xs">—</span>
+    return (
+      <div className={row}>
+        {canContinue && (
+          <button
+            type="button"
+            onClick={() => onResume?.(ticket.id)}
+            aria-label={`Resume work on ticket${suffix}`}
+            className={`${btnSuccess} ${btnSm} ${nowrap}`}
+          >
+            <Play size={12} aria-hidden="true" />
+            Resume work
+          </button>
+        )}
         {jobOrderButton}
       </div>
     )
@@ -257,9 +301,9 @@ export default function ActionCell({
   }
 
   // A finished ticket has nothing left to do, but its job order can still be printed.
-  if (ticket.status === 'Completed' && canJo) return jobOrderButton
+  if (isStatus(ticket, STATUS_ID.COMPLETED) && canJo) return jobOrderButton
 
-  if (ticket.status === 'Completed' || ticket.status === 'Overdue' || ticket.status === FALSE_ALARM_STATUS) {
+  if (isStatus(ticket, STATUS_ID.COMPLETED, STATUS_ID.OVERDUE, STATUS_ID.FALSE_ALARM)) {
     return <span className="text-gray-500 text-xs">—</span>
   }
 

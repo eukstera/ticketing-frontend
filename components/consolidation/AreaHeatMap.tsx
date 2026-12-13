@@ -24,6 +24,11 @@ const LEGEND_SWATCH: Record<number, string> = {
 /** How many of the biggest tiles are drawn double width. */
 const BIG_TILES = 3
 
+/** The API sends the two service clocks (an older one doesn't). */
+function hasClocks(a: AreaStat): boolean {
+  return a.avg_take_minutes !== undefined || a.avg_resolve_minutes !== undefined
+}
+
 export function areaTileLabel(a: AreaStat): string {
   const parts = [
     `${a.name}: ${a.count} ${a.count === 1 ? 'ticket' : 'tickets'}`,
@@ -32,6 +37,12 @@ export function areaTileLabel(a: AreaStat): string {
     a.avg_satisfaction == null ? 'no satisfaction rating' : `satisfaction ${formatScore(a.avg_satisfaction)}`,
     a.avg_resolution_minutes == null ? 'no average resolution time' : `average resolution ${formatDuration(a.avg_resolution_minutes)}`,
   ]
+  if (hasClocks(a)) {
+    parts.push(
+      a.avg_take_minutes == null ? 'no average time to take' : `average time to take ${formatDuration(a.avg_take_minutes)}`,
+      a.avg_resolve_minutes == null ? 'no average time to resolve' : `average time to resolve ${formatDuration(a.avg_resolve_minutes)}`
+    )
+  }
   return parts.join(', ')
 }
 
@@ -100,9 +111,19 @@ export default function AreaHeatMap({
                     </span>
                     <span className={`text-xs ${step.muted}`}>
                       {a.avg_satisfaction == null ? DASH : `★ ${a.avg_satisfaction.toFixed(1)}`}
-                      {' · '}
-                      {a.avg_resolution_minutes == null ? DASH : `avg ${formatDuration(a.avg_resolution_minutes)}`}
+                      {hasClocks(a) ? null : (
+                        <>
+                          {' · '}
+                          {a.avg_resolution_minutes == null ? DASH : `avg ${formatDuration(a.avg_resolution_minutes)}`}
+                        </>
+                      )}
                     </span>
+                    {hasClocks(a) && (
+                      <span className={`text-xs ${step.muted}`}>
+                        take {a.avg_take_minutes == null ? DASH : formatDuration(a.avg_take_minutes)} · resolve{' '}
+                        {a.avg_resolve_minutes == null ? DASH : formatDuration(a.avg_resolve_minutes)}
+                      </span>
+                    )}
                   </button>
                 </li>
               )

@@ -11,11 +11,13 @@ import { optionalSlaLabel } from '@/lib/format'
 import { frozenElapsed } from '@/lib/falseAlarm'
 import type { JobOrderFormat } from '@/lib/jobOrderFormat'
 import { IT_DEPARTMENT_ID } from '@/lib/constants'
-import { VOID_STATUS } from '@/lib/blankJobOrder'
+import { STATUS_ID, isStatus } from '@/lib/statuses'
 import StatusCell from './StatusCell'
 import ActionCell from './ActionCell'
 import ActionInfo from './ActionInfo'
 import LiveTimer from './LiveTimer'
+import TakeTimer from './TakeTimer'
+import { takeState } from '@/lib/take'
 import CommentButton from './CommentButton'
 import TimelineStepper from './TimelineStepper'
 import { getTimerStartDate } from '@/hooks/useElapsedTime'
@@ -40,6 +42,8 @@ export default function TicketsTable({
   resendingId = null,
   onCloseOnBehalf,
   onVoid,
+  onHold,
+  onResume,
   onOpenComments,
 }: {
   tickets: DepartmentTicket[]
@@ -60,6 +64,8 @@ export default function TicketsTable({
   resendingId?: number | null
   onCloseOnBehalf?: (id: number) => void
   onVoid?: (id: number) => void
+  onHold?: (id: number) => void
+  onResume?: (id: number) => void
   onOpenComments: (id: number) => void
 }) {
   const user = useUser()
@@ -86,6 +92,8 @@ export default function TicketsTable({
           resending={resendingId === ticket.id}
           onCloseOnBehalf={onCloseOnBehalf}
           onVoid={onVoid}
+          onHold={onHold}
+          onResume={onResume}
           onOpenComments={onOpenComments}
         />
       ))}
@@ -131,6 +139,8 @@ export default function TicketsTable({
           resending={resendingId === ticket.id}
           onCloseOnBehalf={onCloseOnBehalf}
               onVoid={onVoid}
+              onHold={onHold}
+              onResume={onResume}
               onOpenComments={onOpenComments}
             />
           ))}
@@ -156,6 +166,8 @@ function TicketCard({
   resending,
   onCloseOnBehalf,
   onVoid,
+  onHold,
+  onResume,
   onOpenComments,
 }: {
   ticket: DepartmentTicket
@@ -172,6 +184,8 @@ function TicketCard({
   resending: boolean
   onCloseOnBehalf?: (id: number) => void
   onVoid?: (id: number) => void
+  onHold?: (id: number) => void
+  onResume?: (id: number) => void
   onOpenComments: (id: number) => void
 }) {
   const timerStartDate = getTimerStartDate(ticket)
@@ -183,8 +197,13 @@ function TicketCard({
     <li className="bg-white rounded-xl border border-gray-200 p-4">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-semibold text-gray-800">{ticket.ticket_number}</p>
-        <StatusCell ticket={ticket} />
+        <StatusCell ticket={ticket} withTake={false} />
       </div>
+      {takeState(ticket) && (
+        <div className="mt-1 flex justify-end">
+          <TakeTimer ticket={ticket} />
+        </div>
+      )}
 
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
         <div>
@@ -207,7 +226,7 @@ function TicketCard({
         <div>
           <dt className="text-xs text-gray-500">Elapsed</dt>
           <dd className="text-gray-700">
-            {timerStartDate ? <LiveTimer startDate={timerStartDate} /> : frozen ?? '—'}
+            {timerStartDate ? <LiveTimer startDate={timerStartDate} paused={isStatus(ticket, STATUS_ID.PENDING)} /> : frozen ?? '—'}
           </dd>
         </div>
         <div className="col-span-2">
@@ -231,6 +250,8 @@ function TicketCard({
           resending={resending}
           onCloseOnBehalf={onCloseOnBehalf}
           onVoid={onVoid}
+          onHold={onHold}
+          onResume={onResume}
         />
         <CommentButton ticketNumber={ticket.ticket_number} count={ticket.comments_count} onClick={() => onOpenComments(ticket.id)} />
       </div>
@@ -264,6 +285,8 @@ function TicketRow({
   resending,
   onCloseOnBehalf,
   onVoid,
+  onHold,
+  onResume,
   onOpenComments,
 }: {
   ticket: DepartmentTicket
@@ -282,6 +305,8 @@ function TicketRow({
   resending: boolean
   onCloseOnBehalf?: (id: number) => void
   onVoid?: (id: number) => void
+  onHold?: (id: number) => void
+  onResume?: (id: number) => void
   onOpenComments: (id: number) => void
 }) {
   const timerStartDate = getTimerStartDate(ticket)
@@ -291,7 +316,7 @@ function TicketRow({
 
   return (
     <>
-      <tr className={`hover:bg-gray-50 transition${ticket.status === VOID_STATUS ? ' text-gray-500' : ''}`}>
+      <tr className={`hover:bg-gray-50 transition${isStatus(ticket, STATUS_ID.VOID) ? ' text-gray-500' : ''}`}>
         <td className="px-2 py-3">
           <button
             type="button"
@@ -331,7 +356,7 @@ function TicketRow({
           {timerStartDate ? (
             <div className="mt-1 flex items-center gap-1 text-xs">
               <Timer size={12} className="text-gray-500" aria-hidden="true" />
-              <LiveTimer startDate={timerStartDate} />
+              <LiveTimer startDate={timerStartDate} paused={isStatus(ticket, STATUS_ID.PENDING)} />
             </div>
           ) : (
             <span className="text-xs text-gray-500">{frozen ?? '—'}</span>
@@ -353,6 +378,8 @@ function TicketRow({
             resending={resending}
             onCloseOnBehalf={onCloseOnBehalf}
             onVoid={onVoid}
+            onHold={onHold}
+            onResume={onResume}
           />
         </td>
         <td className="px-3 py-3 text-center">

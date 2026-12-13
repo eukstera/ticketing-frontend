@@ -16,6 +16,7 @@ import TopPerformerCard from '@/components/dashboard/TopPerformerCard'
 import Link from 'next/link'
 import ErrorState from '@/components/ui/ErrorState'
 import { monthLabel } from '@/lib/format'
+import { statusLabel } from '@/lib/statuses'
 import { CardSkeleton } from '@/components/ui/Skeleton'
 
 // Local-time YYYY-MM (toISOString would use UTC and be off near month ends).
@@ -94,14 +95,15 @@ export default function HomePage() {
                 </Link>
               </p>
             )}
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 md:gap-5 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 md:gap-5 lg:grid-cols-4 xl:grid-cols-7">
               <StatCard value={stats.overview.open} label="Open" status="Open" />
-              <StatCard value={stats.overview.in_progress} label="In-progress" status="In-progress" />
+              <StatCard value={stats.overview.in_progress} label={statusLabel('In-progress')} status="In-progress" />
               <StatCard
                 value={stats.overview.pending_confirmation ?? 0}
                 label="Pending confirmation"
                 status="Pending Confirmation"
               />
+              <StatCard value={stats.overview.pending ?? 0} label="Pending" status="Pending" />
               <StatCard value={stats.overview.completed} label="Completed" status="Completed" />
               <StatCard value={stats.overview.overdue} label="Overdue" status="Overdue" />
               <StatCard value={stats.overview.false_alarm ?? 0} label="False alarm" status="False Alarm" />

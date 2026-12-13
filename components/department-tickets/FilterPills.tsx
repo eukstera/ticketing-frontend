@@ -1,6 +1,7 @@
 /**
  * Status and priority filter pills above the ticket tables, with live counts from the API.
  */
+import { statusLabel } from '@/lib/statuses'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { StatusPill, PriorityPill } from '@/lib/departmentTickets'
@@ -16,6 +17,8 @@ export default function FilterPills({
   priorityFilter,
   onStatusChange,
   onPriorityChange,
+  takeLate = false,
+  onTakeLateChange,
 }: {
   statusPills: StatusPill[]
   priorityPills: PriorityPill[]
@@ -23,6 +26,9 @@ export default function FilterPills({
   priorityFilter: string | null
   onStatusChange: (value: string | null) => void
   onPriorityChange: (value: string | null) => void
+  /** Only Open tickets past the take target (take_late=1). */
+  takeLate?: boolean
+  onTakeLateChange?: (value: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -100,9 +106,21 @@ export default function FilterPills({
                 : 'opacity-90 hover:opacity-100'
             }`}
           >
-            {pill.count} {pill.label}
+            {pill.count} {statusLabel(pill.label)}
           </button>
         ))}
+        {onTakeLateChange && (
+          <button
+            type="button"
+            onClick={() => onTakeLateChange(!takeLate)}
+            aria-pressed={takeLate}
+            className={`whitespace-nowrap px-3.5 py-1.5 rounded-full border text-sm font-medium transition ${FOCUS_RING} bg-red-50 text-red-700 border-red-300 ${
+              takeLate ? 'ring-2 ring-offset-1 ring-red-400' : 'opacity-90 hover:opacity-100'
+            }`}
+          >
+            Late to take
+          </button>
+        )}
       </div>
 
       <div ref={containerRef}>

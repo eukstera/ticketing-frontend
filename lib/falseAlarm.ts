@@ -1,8 +1,9 @@
 import { isAdmin, isEncoder, type AuthUser } from '@/lib/auth'
 import { formatElapsed } from '@/lib/format'
+import { STATUS_API_LABEL, STATUS_ID, isStatus } from '@/lib/statuses'
 import type { DateActivity, DepartmentTicket, FalseAlarmActivity } from '@/types'
 
-export const FALSE_ALARM_STATUS = 'False Alarm'
+export const FALSE_ALARM_STATUS = STATUS_API_LABEL[STATUS_ID.FALSE_ALARM]
 /** Matches the "Reopened Date" category. */
 export const REOPENED_MATCH = 'Reopened'
 export const REASON_MIN = 3
@@ -27,10 +28,10 @@ type RejectableTicket = Pick<DepartmentTicket, 'status' | 'department_id' | 'ass
  */
 export function canMarkFalseAlarm(ticket: RejectableTicket, user: AuthUser | null | undefined): boolean {
   if (!user || isEncoder(user)) return false
-  if (ticket.status !== 'Open' && ticket.status !== 'Blank' && ticket.status !== 'In-progress' && ticket.status !== 'Overdue') return false
+  if (!isStatus(ticket, STATUS_ID.OPEN, STATUS_ID.BLANK, STATUS_ID.IN_PROGRESS, STATUS_ID.OVERDUE)) return false
   const isOwner = ticket.assigned_activity?.user_id === user.id
   // A Blank ticket belongs to whoever printed it: only the owner or a head may reject it.
-  if (ticket.status === 'Blank') return isOwner || isAdmin(user)
+  if (isStatus(ticket, STATUS_ID.BLANK)) return isOwner || isAdmin(user)
   return (
     user.department_id === ticket.department_id ||
     isAdmin(user) ||

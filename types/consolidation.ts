@@ -23,6 +23,10 @@ export interface ConsolidationSummary {
   completed: number
   within_sla_percent: number | null
   avg_resolution_minutes: number | null
+  /** Average working minutes to take a ticket; absent on an older API. */
+  avg_take_minutes?: number | null
+  /** Average minutes to resolve, net of time on hold; absent on an older API. */
+  avg_resolve_minutes?: number | null
   overdue: number
   false_alarm_rate_percent: number | null
   false_alarms: number
@@ -53,6 +57,8 @@ export interface AreaStat {
   overdue: number
   avg_satisfaction: number | null
   avg_resolution_minutes: number | null
+  avg_take_minutes?: number | null
+  avg_resolve_minutes?: number | null
 }
 
 export interface ConsolidationTicket {
@@ -72,6 +78,10 @@ export interface ConsolidationTicket {
   survey_score: number | null
   disputed: boolean
   action_taken: string | null
+  /** Wall-clock minutes from the request until taken; null until taken. Absent on an older API. */
+  take_minutes?: number | null
+  /** Minutes to resolve, net of holds; null until completed. Absent on an older API. */
+  resolve_minutes?: number | null
   /** The requester's remark from the survey; null when none (or an older server). */
   survey_comment?: string | null
   /** A voided blank job order: requester, priority, area and concern are empty; requested_at is the print date. */

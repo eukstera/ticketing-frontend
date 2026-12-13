@@ -11,6 +11,8 @@ import FalseAlarmModal from '@/components/FalseAlarmModal'
 import CompleteModal from '@/components/CompleteModal'
 import CloseOnBehalfModal from '@/components/CloseOnBehalfModal'
 import ConfirmationPanel from '@/components/ConfirmationPanel'
+import HoldTicketModal from '@/components/HoldTicketModal'
+import ResumeTicketModal from '@/components/ResumeTicketModal'
 import RequesterEmailEdit from '@/components/ui/RequesterEmailEdit'
 import RequesterEmailModal from '@/components/RequesterEmailModal'
 import ChangeAssigneeModal from '@/components/ChangeAssigneeModal'
@@ -34,7 +36,9 @@ import {
   closeTicketOnBehalf,
   deleteTicket,
   getTicket,
+  holdTicket,
   markFalseAlarm,
+  resumeTicket,
   reopenTicket,
   voidTicket,
   resendConfirmation,
@@ -45,6 +49,10 @@ import { BLANK_STATUS, VOID_STATUS } from '@/lib/blankJobOrder'
 import { completeTicket } from '@/lib/complete'
 import { ALREADY_DELETED_MESSAGE, TICKET_GONE_TITLE, canDeleteTicket, isTicketGone } from '@/lib/deleteTicket'
 import { canCloseOnBehalf, canResendConfirmation, completionMessage } from '@/lib/confirmation'
+import TakeTimer from '@/components/department-tickets/TakeTimer'
+import { heldDaysText, takeState, takenText } from '@/lib/take'
+import { holdBannerText, onHoldDaysText } from '@/lib/hold'
+import { STATUS_ID, statusLabel } from '@/lib/statuses'
 import { canChangeAssignee } from '@/lib/changeAssignee'
 import type { Employee } from '@/lib/employees'
 import {
@@ -89,9 +97,11 @@ function toActivities(ticket: TicketDetail): DateActivity[] {
 // ActionCell only reads these fields of a list row.
 function toActionTicket(
   ticket: TicketDetail
-): Pick<DepartmentTicket, 'id' | 'status' | 'department_id' | 'assigned_activity'> & { requester_email?: string | null } {
+): Pick<DepartmentTicket, 'id' | 'status' | 'department_id' | 'assigned_activity' | 'can_hold' | 'can_resume'> & { requester_email?: string | null } {
   return {
     id: ticket.id,
+    can_hold: ticket.can_hold,
+    can_resume: ticket.can_resume,
     requester_email: ticket.requester_email,
     status: ticket.status.label,
     department_id: ticket.department.id,
@@ -128,6 +138,8 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
   const [closeOpen, setCloseOpen] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
   const [reassignOpen, setReassignOpen] = useState(false)
+  const [holdOpen, setHoldOpen] = useState(false)
+  const [resumeOpen, setResumeOpen] = useState(false)
   const [taking, setTaking] = useState(false)
   const [falseAlarmOpen, setFalseAlarmOpen] = useState(false)
   const [reopenOpen, setReopenOpen] = useState(false)
@@ -308,6 +320,32 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
     }
   }
 
+  // Put on hold while waiting for parts. Throws on failure so the dialog stays open and shows the message.
+  async function handleHold(id: number, reason: string, expectedDate: string) {
+    try {
+      await holdTicket(id, reason, expectedDate)
+    } catch (err) {
+      // 409: it can't be put on hold in its current status; show what it is now.
+      if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return setGone(true)
+      throw err
+    }
+    toast('Ticket put on hold')
+    refresh()
+  }
+
+  async function handleResume(id: number, note: string) {
+    try {
+      await resumeTicket(id, note)
+    } catch (err) {
+      if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return setGone(true)
+      throw err
+    }
+    toast('Work resumed')
+    refresh()
+  }
+
   // Section Heads only. Throws on failure so the dialog stays open and shows the message.
   async function handleReassign(id: number, person: Employee, reason: string) {
     try {
@@ -425,6 +463,8 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
             onCloseOnBehalf={() => setCloseOpen(true)}
             onEditEmail={() => setEmailOpen(true)}
             onChangeAssignee={() => setReassignOpen(true)}
+            onHold={() => setHoldOpen(true)}
+            onResume={() => setResumeOpen(true)}
             onVoid={() => setVoidOpen(true)}
             canDelete={canDeleteTicket(user)}
             onDelete={() => setDeleteOpen(true)}
@@ -494,6 +534,22 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
         onCancel={() => setResendOpen(false)}
       />
 
+      <HoldTicketModal
+        isOpen={holdOpen && !gone}
+        ticketId={holdOpen ? ticketId : null}
+        ticketNumber={ticket?.ticket_number}
+        onClose={() => setHoldOpen(false)}
+        onSubmit={handleHold}
+      />
+
+      <ResumeTicketModal
+        isOpen={resumeOpen && !gone}
+        ticketId={resumeOpen ? ticketId : null}
+        ticketNumber={ticket?.ticket_number}
+        onClose={() => setResumeOpen(false)}
+        onSubmit={handleResume}
+      />
+
       <ChangeAssigneeModal
         isOpen={reassignOpen && !gone}
         ticketId={reassignOpen ? ticketId : null}
@@ -542,6 +598,8 @@ function TicketBody({
   onCloseOnBehalf,
   onEditEmail,
   onChangeAssignee,
+  onHold,
+  onResume,
   onVoid,
   canDelete,
   onDelete,
@@ -563,6 +621,8 @@ function TicketBody({
   onCloseOnBehalf: () => void
   onEditEmail: () => void
   onChangeAssignee: () => void
+  onHold: () => void
+  onResume: () => void
   onVoid: () => void
   canDelete: boolean
   onDelete: () => void
@@ -575,6 +635,12 @@ function TicketBody({
   const concern = isIT ? d.type_of_concern : d.nature_of_work === 'Others' ? d.other_nature_of_work : d.nature_of_work
   const requester = personName(ticket.requester)
   const assignee = personName(ticket.assignee)
+  // The resolve due date already includes the days on hold; older servers only send due_at.
+  const dueAt = ticket.resolve_due_at ?? ticket.due_at
+  const take = takeState({ ...ticket, status: ticket.status.label, status_id: ticket.status.id })
+  const taken = takenText(ticket)
+  // A Pending ticket says it in its banner.
+  const heldDays = ticket.status.id === STATUS_ID.PENDING ? null : heldDaysText(ticket.on_hold_days)
   const editEmail = canEditRequesterEmail({ status: ticket.status.label, department_id: ticket.department.id }, user)
     ? onEditEmail
     : undefined
@@ -604,6 +670,8 @@ function TicketBody({
               downloadingJo={downloadingJo}
               onMarkComplete={onComplete}
               onVoid={onVoid}
+              onHold={onHold}
+              onResume={onResume}
             />
             {canDelete && (
               <button
@@ -620,20 +688,45 @@ function TicketBody({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className={statusBadgeClass(ticket.status.label)}>{ticket.status.label}</span>
+          <span className={statusBadgeClass(ticket.status.label)}>{statusLabel(ticket.status.label)}</span>
           <span className={`${badgeBase} ${priorityStyle.badge}`}>
             {ticket.priority.level}
           </span>
-          {ticket.is_overdue && ticket.status.label !== 'Overdue' && (
+          {ticket.is_overdue && ticket.status.id !== STATUS_ID.OVERDUE && ticket.status.id !== STATUS_ID.OPEN && (
             <span className={`${badgeBase} bg-red-100 text-red-700`}>
               Overdue
             </span>
           )}
           <span className="text-xs text-gray-500">
             {slaLabel(ticket.priority.sla_days)}
-            {ticket.due_at ? ` · due ${formatDateTimeText(ticket.due_at)}` : ''}
+            {dueAt ? ` · due ${formatDateTimeText(dueAt)}` : ''}
           </span>
         </div>
+
+        {(take || taken || heldDays) && (
+          <ul aria-label="Service clocks" className="mt-2 space-y-0.5 text-sm text-gray-600">
+            {take && (
+              <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <TakeTimer ticket={{ ...ticket, status: ticket.status.label, status_id: ticket.status.id }} />
+                {ticket.take_due_at && <span className="text-xs text-gray-500">Take by {formatDateTimeText(ticket.take_due_at)}</span>}
+              </li>
+            )}
+            {taken && <li>{taken}</li>}
+            {heldDays && <li>{heldDays}</li>}
+          </ul>
+        )}
+
+        {ticket.hold && ticket.status.id === STATUS_ID.PENDING && (
+          <p
+            role="status"
+            className="mt-4 whitespace-pre-wrap rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900"
+          >
+            {holdBannerText(ticket.hold)}
+            {onHoldDaysText(ticket.on_hold_days) && (
+              <span className="block text-xs text-orange-800">{onHoldDaysText(ticket.on_hold_days)}</span>
+            )}
+          </p>
+        )}
 
         {ticket.status.label === BLANK_STATUS && (
           <p role="status" className="mt-4 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">

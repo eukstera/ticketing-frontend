@@ -45,8 +45,10 @@ async function fetchTicketList(
   counts?: ListCounts,
   signal?: AbortSignal
 ): Promise<TicketListResult> {
+  // take_late is only documented for the department list.
+  const sent = endpoint === '/getMyTickets' ? { ...params, take_late: false } : params
   const res = await api.get<RawTicketListResponse>(
-    `${endpoint}?${buildListQuery(params, counts).toString()}`,
+    `${endpoint}?${buildListQuery(sent, counts).toString()}`,
     { signal }
   )
   return normalizeListResponse(res)
@@ -124,6 +126,26 @@ export function changeAssignee(ticketId: number, userId: number, reason?: string
   return api.patch<{ success: true; message: string; result: { ticket: TicketDetail } }>(
     `/tickets/${ticketId}/assignee`,
     trimmed ? { user_id: userId, reason: trimmed } : { user_id: userId }
+  )
+}
+
+/**
+ * Puts a Processing or Overdue ticket on hold while it waits for parts. The reason is required
+ * (5..255); the expected date (YYYY-MM-DD, not in the past) is left out when blank. 409 = it can't
+ * be put on hold in its status. Returns the updated ticket.
+ */
+export function holdTicket(ticketId: number, reason: string, expectedDate?: string) {
+  const body: { reason: string; expected_date?: string } = { reason: reason.trim() }
+  if (expectedDate) body.expected_date = expectedDate
+  return api.post<{ success: true; message: string; result: { ticket: TicketDetail } }>(`/tickets/${ticketId}/hold`, body)
+}
+
+/** Takes a Pending ticket back to work (Processing, or Overdue if past due). The note is optional. */
+export function resumeTicket(ticketId: number, note?: string) {
+  const trimmed = note?.trim()
+  return api.post<{ success: true; message: string; result: { ticket: TicketDetail } }>(
+    `/tickets/${ticketId}/resume`,
+    trimmed ? { note: trimmed } : {}
   )
 }
 

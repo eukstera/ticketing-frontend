@@ -11,6 +11,8 @@ import CompleteModal from '@/components/CompleteModal'
 import CloseOnBehalfModal from '@/components/CloseOnBehalfModal'
 import ReopenModal from '@/components/ReopenModal'
 import VoidModal from '@/components/VoidModal'
+import HoldTicketModal from '@/components/HoldTicketModal'
+import ResumeTicketModal from '@/components/ResumeTicketModal'
 import AccomplishmentModal from '@/components/AccomplishmentModal'
 import FilterPills from '@/components/department-tickets/FilterPills'
 import TicketsTable from '@/components/department-tickets/TicketsTable'
@@ -31,6 +33,8 @@ import {
   getDepartmentTickets,
   getMyTickets,
   closeTicketOnBehalf,
+  holdTicket,
+  resumeTicket,
   resendConfirmation,
   assignTicket,
   markFalseAlarm,
@@ -95,6 +99,8 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
   const [reopenTicketId, setReopenTicketId] = useState<number | null>(null)
   const [reportModalOpen, setReportModalOpen] = useState(false)
   const [voidTicketId, setVoidTicketId] = useState<number | null>(null)
+  const [holdTicketId, setHoldTicketId] = useState<number | null>(null)
+  const [resumeTicketId, setResumeTicketId] = useState<number | null>(null)
   const [printConfirmOpen, setPrintConfirmOpen] = useState(false)
   const jobOrder = useJobOrderDownload({ onGone: ticketGone })
   const blank = usePrintBlankJobOrder()
@@ -297,6 +303,32 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
   }
 
   // Throws on failure so the dialog stays open and shows the message inline.
+  async function handleHold(ticketId: number, reason: string, expectedDate: string) {
+    try {
+      await holdTicket(ticketId, reason, expectedDate)
+    } catch (err) {
+      // 409: its status changed; the row is stale.
+      if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return ticketGone()
+      throw err
+    }
+    toast('Ticket put on hold')
+    refresh()
+  }
+
+  async function handleResume(ticketId: number, note: string) {
+    try {
+      await resumeTicket(ticketId, note)
+    } catch (err) {
+      if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return ticketGone()
+      throw err
+    }
+    toast('Work resumed')
+    refresh()
+  }
+
+  // Throws on failure so the dialog stays open and shows the message inline.
   async function handleVoid(ticketId: number, reason: string) {
     const number = data?.tickets.data.find(t => t.id === ticketId)?.ticket_number
     try {
@@ -346,6 +378,8 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
           onPriorityChange={value =>
             update({ priority_id: value === null ? null : Number(value), priority: null })
           }
+          takeLate={params.take_late}
+          onTakeLateChange={mode === 'department' ? value => update({ take_late: value }) : undefined}
         />
         )}
 
@@ -436,6 +470,8 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
                 resendingId={resending ? resendTicketId : null}
                 onCloseOnBehalf={setCloseTicketId}
                 onVoid={setVoidTicketId}
+                onHold={setHoldTicketId}
+                onResume={setResumeTicketId}
                 onOpenComments={setCommentsTicketId}
               />
               <Pagination
@@ -472,6 +508,22 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
         rejectedBy={reopenRejection?.user}
         onClose={() => setReopenTicketId(null)}
         onSubmit={handleReopen}
+      />
+
+      <HoldTicketModal
+        isOpen={holdTicketId !== null}
+        ticketId={holdTicketId}
+        ticketNumber={rowOf(holdTicketId)?.ticket_number}
+        onClose={() => setHoldTicketId(null)}
+        onSubmit={handleHold}
+      />
+
+      <ResumeTicketModal
+        isOpen={resumeTicketId !== null}
+        ticketId={resumeTicketId}
+        ticketNumber={rowOf(resumeTicketId)?.ticket_number}
+        onClose={() => setResumeTicketId(null)}
+        onSubmit={handleResume}
       />
 
       <VoidModal

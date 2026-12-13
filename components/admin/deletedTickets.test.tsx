@@ -109,7 +109,7 @@ describe('Deleted tickets page', () => {
     expect(headers).toEqual(['Ticket no.', 'Status', 'Department', 'Requested', 'Deleted', 'Deleted by', 'Reason', 'Actions'])
     expect(container.querySelectorAll('tbody tr')).toHaveLength(2)
     expect(text).toContain('10-007-2026')
-    expect(text).toContain('In-progress')
+    expect(text).toContain('Processing')
     expect(text).toContain('Sample Head')
     expect(text).toContain('Duplicate ticket')
     expect(text).toContain('November 2026')

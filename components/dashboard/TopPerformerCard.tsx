@@ -1,5 +1,5 @@
 /**
- * Dashboard list of ranked staff for the selected month, with each one's In-progress and Completed counts (ranking comes from the API).
+ * Dashboard list of ranked staff for the selected month, with each one's Processing and Completed counts (ranking comes from the API).
  */
 import { DashboardStats } from '@/lib/dashboard'
 
@@ -16,7 +16,7 @@ export default function TopPerformerCard({ performers }: { performers: Dashboard
             <div>
               <div className="text-sm font-medium text-gray-800">{p.name}</div>
               <div className="text-xs text-gray-500">
-                {p.in_progress} In-progress &middot; {p.completed} Completed
+                {p.in_progress} Processing &middot; {p.completed} Completed
               </div>
             </div>
           </div>

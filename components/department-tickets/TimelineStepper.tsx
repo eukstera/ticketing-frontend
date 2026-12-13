@@ -8,7 +8,7 @@ import { currentDispute } from '@/lib/confirmation'
 // the steps show the latest entry of each category and the full back-and-forth
 // is listed under the stepper. A completion only appears there when it carries
 // notes (the steps already show when it happened).
-const HISTORY_CATEGORY = /False Alarm|Reopened|Confirmed|Disputed|Auto-closed|Reassigned/
+const HISTORY_CATEGORY = /False Alarm|Reopened|Confirmed|Disputed|Auto-closed|Reassigned|On Hold|Resumed/
 
 // Blank job orders: printed first, then either filled in (and a normal ticket
 // from there) or voided.
@@ -33,12 +33,16 @@ const TONES = {
   amber: 'bg-amber-50 text-amber-900',
   gray: 'bg-gray-100 text-gray-800',
   teal: 'bg-teal-50 text-teal-900',
+  orange: 'bg-orange-50 text-orange-900',
 } as const
 
 function describeEntry(entry: DateActivity): { title: string; tone: keyof typeof TONES; remarkLabel: string } {
   const category = entry.date_category.category
   const by = entry.user ? ` by ${entry.user}` : ''
   // The remarks already say who it went from and to (and why), as the API wrote them.
+  // The remarks are "Reason: <text>[; Expected: YYYY-MM-DD]" for a hold and the note for a resume.
+  if (category.includes('On Hold')) return { title: `Put on hold${by}`, tone: 'orange', remarkLabel: '' }
+  if (category.includes('Resumed')) return { title: `Resumed${by}`, tone: 'green', remarkLabel: 'Note' }
   if (category.includes('Reassigned')) return { title: `Reassigned${by}`, tone: 'gray', remarkLabel: 'Details' }
   if (category.includes('Reopened')) return { title: `Reopened${by}`, tone: 'green', remarkLabel: 'Reason' }
   if (category.includes('False Alarm')) {
@@ -159,7 +163,7 @@ export default function TimelineStepper({ activities }: { activities: DateActivi
               </p>
               {entry.remarks && (
                 <p className="mt-0.5">
-                  <span className="font-medium">{`${remarkLabel}: `}</span>
+                  {remarkLabel && <span className="font-medium">{`${remarkLabel}: `}</span>}
                   <span className="whitespace-pre-wrap">{entry.remarks}</span>
                 </p>
               )}

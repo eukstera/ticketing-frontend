@@ -1,6 +1,7 @@
 import { isApiError } from '@/lib/api'
 import { isEncoder, type AuthUser } from '@/lib/auth'
 import { isPendingConfirmation } from '@/lib/confirmation'
+import { STATUS_ID, isStatus } from '@/lib/statuses'
 import { getTicket, markTicketComplete } from '@/lib/tickets'
 import type { CompletionResult, DepartmentTicket } from '@/types'
 
@@ -12,7 +13,7 @@ export function canCompleteTicket(
   ticket: Pick<DepartmentTicket, 'status' | 'assigned_activity'>,
   user: AuthUser | null | undefined
 ): boolean {
-  return !!user && !isEncoder(user) && ticket.status === 'In-progress' && ticket.assigned_activity?.user_id === user.id
+  return !!user && !isEncoder(user) && isStatus(ticket, STATUS_ID.IN_PROGRESS) && ticket.assigned_activity?.user_id === user.id
 }
 
 /** How long a completion may run before the dialog tells staff it is still saving. */

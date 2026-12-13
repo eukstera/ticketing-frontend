@@ -2,12 +2,20 @@ import { getErrorMessage, isAbortError, isApiError } from '@/lib/api'
 import { isAdmin, type AuthUser } from '@/lib/auth'
 import { IT_DEPARTMENT_ID } from '@/lib/constants'
 import { saveBlob } from '@/lib/download'
+import { STATUS_ID, isStatus } from '@/lib/statuses'
 import { downloadJobOrder } from '@/lib/tickets'
 import { JOB_ORDER_FORMATS, type JobOrderFormat } from '@/lib/jobOrderFormat'
 import type { DepartmentTicket } from '@/types'
 
 // Statuses the API produces a job order for. A false alarm has none (409).
-const JOB_ORDER_STATUSES = ['Open', 'In-progress', 'Overdue', 'Pending Confirmation', 'Completed']
+const JOB_ORDER_STATUSES: number[] = [
+  STATUS_ID.OPEN,
+  STATUS_ID.IN_PROGRESS,
+  STATUS_ID.OVERDUE,
+  STATUS_ID.PENDING,
+  STATUS_ID.PENDING_CONFIRMATION,
+  STATUS_ID.COMPLETED,
+]
 
 export const BLOCKED_MESSAGE =
   'Your browser blocked the download. Allow downloads for this site, then use Download JO.'
@@ -22,7 +30,7 @@ export function canDownloadJobOrder(
   user: AuthUser | null | undefined
 ): boolean {
   if (!user) return false
-  if (!JOB_ORDER_STATUSES.includes(ticket.status)) return false
+  if (!isStatus(ticket, ...JOB_ORDER_STATUSES)) return false
   if (ticket.department_id !== IT_DEPARTMENT_ID) return false
   return user.department_id === ticket.department_id || isAdmin(user)
 }

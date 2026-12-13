@@ -1,4 +1,5 @@
 import { isAdmin, type AuthUser } from '@/lib/auth'
+import { STATUS_ID, isStatus } from '@/lib/statuses'
 import type { DepartmentTicket } from '@/types'
 
 // A Section Head can hand a started ticket to someone else (the person who took it
@@ -7,16 +8,22 @@ import type { DepartmentTicket } from '@/types'
 /** The API rejects a longer reason with a 422. */
 export const ASSIGNEE_REASON_MAX = 255
 
-const CHANGEABLE_STATUSES = ['In-progress', 'Overdue', 'Pending Confirmation', 'Completed']
+const CHANGEABLE_STATUSES: number[] = [
+  STATUS_ID.IN_PROGRESS,
+  STATUS_ID.OVERDUE,
+  STATUS_ID.PENDING,
+  STATUS_ID.PENDING_CONFIRMATION,
+  STATUS_ID.COMPLETED,
+]
 
-/** Section Heads only, on In-progress, Overdue, Pending Confirmation and Completed tickets. */
+/** Section Heads only, on Processing, Overdue, Pending, Pending Confirmation and Completed tickets. */
 export function canChangeAssignee(ticket: Pick<DepartmentTicket, 'status'>, user: AuthUser | null | undefined): boolean {
-  return isAdmin(user) && CHANGEABLE_STATUSES.includes(ticket.status)
+  return isAdmin(user) && isStatus(ticket, ...CHANGEABLE_STATUSES)
 }
 
 /** On a finished ticket the credit moves too, so the dialog says so. */
 export function creditsMove(status: string): boolean {
-  return status === 'Pending Confirmation' || status === 'Completed'
+  return isStatus({ status }, STATUS_ID.PENDING_CONFIRMATION, STATUS_ID.COMPLETED)
 }
 
 export const CREDIT_NOTE =

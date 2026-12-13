@@ -1,9 +1,10 @@
 import { DepartmentTicket } from '@/types'
 import { formatDateTime } from '@/lib/format'
-import { FALSE_ALARM_STATUS, falseAlarmEntry, latestActivity, reopenedEntry } from '@/lib/falseAlarm'
+import { falseAlarmEntry, latestActivity, reopenedEntry } from '@/lib/falseAlarm'
 import { currentDispute, isPendingConfirmation } from '@/lib/confirmation'
-import { BLANK_STATUS, NOT_FILLED_IN_TEXT } from '@/lib/blankJobOrder'
+import { NOT_FILLED_IN_TEXT } from '@/lib/blankJobOrder'
 import RequesterEmail from '@/components/ui/RequesterEmail'
+import { STATUS_ID, isStatus } from '@/lib/statuses'
 
 function statusInfo(ticket: DepartmentTicket) {
   // Waiting for the requester to confirm the work.
@@ -30,8 +31,34 @@ function statusInfo(ticket: DepartmentTicket) {
     )
   }
 
+  // Waiting for parts: who put it on hold, when, and why (the "On Hold Date" entry's remarks).
+  if (isStatus(ticket, STATUS_ID.PENDING)) {
+    // List rows carry neither date_activities nor (until phase 2) the hold: then it is just "On hold".
+    const hold = ticket.hold
+    const entry = hold ? null : latestActivity(ticket.date_activities, 'On Hold')
+    const at = hold?.held_at ?? entry?.created_at
+    const by = hold?.held_by?.name ?? entry?.user
+    const why = hold?.reason ?? entry?.remarks
+    if (!at && !by && !why) return <p className="text-xs font-medium text-orange-700">On hold</p>
+    return (
+      <div className="text-xs">
+        <p className="font-medium text-orange-700">On hold{by ? ` by ${by}` : ''}</p>
+        {at && (
+          <p className="text-gray-500">
+            {formatDateTime(at).date} {formatDateTime(at).time}
+          </p>
+        )}
+        {why && (
+          <p className="mt-1 line-clamp-2 text-gray-600" title={why}>
+            {why}
+          </p>
+        )}
+      </div>
+    )
+  }
+
   // A reopened ticket shows who put it back, which replaces "Requested by".
-  if (ticket.status === 'Open') {
+  if (isStatus(ticket, STATUS_ID.OPEN)) {
     const reopened = reopenedEntry(ticket)
     if (reopened) {
       const { date, time } = formatDateTime(reopened.created_at)
@@ -50,7 +77,7 @@ function statusInfo(ticket: DepartmentTicket) {
     }
   }
 
-  if (ticket.status === BLANK_STATUS) {
+  if (isStatus(ticket, STATUS_ID.BLANK)) {
     const owner = ticket.assigned_activity
     return (
       <div className="text-xs">
@@ -65,7 +92,7 @@ function statusInfo(ticket: DepartmentTicket) {
     )
   }
 
-  if (ticket.status === 'Open' && ticket.requested_activity) {
+  if (isStatus(ticket, STATUS_ID.OPEN) && ticket.requested_activity) {
     const { date, time } = formatDateTime(ticket.requested_activity.created_at)
     return (
       <div className="text-xs">
@@ -78,7 +105,7 @@ function statusInfo(ticket: DepartmentTicket) {
     )
   }
 
-  if (ticket.status === 'In-progress' && ticket.assigned_activity) {
+  if (isStatus(ticket, STATUS_ID.IN_PROGRESS) && ticket.assigned_activity) {
     const { date, time } = formatDateTime(ticket.assigned_activity.created_at)
     return (
       <div className="text-xs">
@@ -91,7 +118,7 @@ function statusInfo(ticket: DepartmentTicket) {
     )
   }
 
-  if (ticket.status === 'Completed' && ticket.completed_activity) {
+  if (isStatus(ticket, STATUS_ID.COMPLETED) && ticket.completed_activity) {
     const { date, time } = formatDateTime(ticket.completed_activity.created_at)
     return (
       <div className="text-xs">
@@ -104,7 +131,7 @@ function statusInfo(ticket: DepartmentTicket) {
     )
   }
 
-  if (ticket.status === FALSE_ALARM_STATUS) {
+  if (isStatus(ticket, STATUS_ID.FALSE_ALARM)) {
     const rejected = falseAlarmEntry(ticket)
     if (!rejected) return null
     const { date, time } = formatDateTime(rejected.created_at)
@@ -122,7 +149,7 @@ function statusInfo(ticket: DepartmentTicket) {
     )
   }
 
-    if (ticket.status === 'Overdue') {
+    if (isStatus(ticket, STATUS_ID.OVERDUE)) {
       const activity = ticket.assigned_activity ?? ticket.requested_activity
       const label = ticket.assigned_activity ? 'Assigned To:' : 'Requested By:'
 
@@ -152,7 +179,7 @@ function statusInfo(ticket: DepartmentTicket) {
  */
 export default function ActionInfo({ ticket }: { ticket: DepartmentTicket }) {
   const info = statusInfo(ticket)
-  const dispute = ticket.status === 'In-progress' ? currentDispute(ticket.date_activities) : undefined
+  const dispute = isStatus(ticket, STATUS_ID.IN_PROGRESS) ? currentDispute(ticket.date_activities) : undefined
   const showEmail = ticket.requester_email !== undefined
   if (!info && !dispute && !showEmail) return null
   return (

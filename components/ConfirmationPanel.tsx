@@ -82,7 +82,7 @@ export default function ConfirmationPanel({
         <div role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <p className="font-medium">The requester says the work isn&apos;t done</p>
           <p className="mt-1 whitespace-pre-wrap">{c.dispute_reason}</p>
-          <p className="mt-1 text-xs text-amber-800">The ticket is back In-progress with the same technician.</p>
+          <p className="mt-1 text-xs text-amber-800">The ticket is back to Processing with the same technician.</p>
         </div>
       )}
 
