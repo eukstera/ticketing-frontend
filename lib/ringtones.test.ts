@@ -94,7 +94,7 @@ describe('the ringtone API calls', () => {
     expect(call.body).toBeInstanceOf(FormData)
     const form = call.body as FormData
     expect(form.get('name')).toBe('Soft bell')
-    expect((form.get('audio') as File).name).toBe('soft.mp3')
+    expect((form.get('file') as File).name).toBe('soft.mp3')
     expect(form.has('department_id')).toBe(false)
     expect(call.headers['Content-Type']).toBeUndefined()
   })

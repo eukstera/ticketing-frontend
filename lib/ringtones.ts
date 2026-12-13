@@ -108,7 +108,7 @@ export function saveRingtoneDefault(payload: RingtoneDefaultPayload) {
 export function uploadRingtone(form: { name: string; audio: File; department_id?: number }) {
   const body = new FormData()
   body.append('name', form.name.trim())
-  body.append('audio', form.audio)
+  body.append('file', form.audio)
   if (form.department_id !== undefined) body.append('department_id', String(form.department_id))
   return api.postForm<{ result: RingtoneOption }>('/admin/ringtones', body)
 }
