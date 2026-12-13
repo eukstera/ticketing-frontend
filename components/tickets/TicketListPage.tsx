@@ -380,6 +380,8 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
           }
           takeLate={params.take_late}
           onTakeLateChange={mode === 'department' ? value => update({ take_late: value }) : undefined}
+          followUp={params.follow_up}
+          onFollowUpChange={mode === 'department' ? value => update({ follow_up: value }) : undefined}
         />
         )}
 

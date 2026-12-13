@@ -33,6 +33,8 @@ export interface TicketListParams {
   dir: SortDir
   /** Only Open tickets that are past the take target. */
   take_late: boolean
+  /** Only tickets with an unanswered follow-up from the requester. */
+  follow_up: boolean
 }
 
 export const EMPTY_LIST_PARAMS: TicketListParams = {
@@ -48,6 +50,7 @@ export const EMPTY_LIST_PARAMS: TicketListParams = {
   sort: DEFAULT_SORT,
   dir: DEFAULT_DIR,
   take_late: false,
+  follow_up: false,
 }
 
 // ---- URL <-> params ---------------------------------------------------------
@@ -81,6 +84,7 @@ export function parseListParams(sp: URLSearchParams): TicketListParams {
     sort: (SORT_KEYS as readonly string[]).includes(sort ?? '') ? (sort as SortKey) : DEFAULT_SORT,
     dir: dir === 'asc' || dir === 'desc' ? dir : DEFAULT_DIR,
     take_late: sp.get('take_late') === '1',
+    follow_up: sp.get('follow_up') === '1',
   }
 }
 
@@ -99,6 +103,7 @@ export function serializeListParams(p: TicketListParams): string {
   if (p.sort !== DEFAULT_SORT) sp.set('sort', p.sort)
   if (p.dir !== DEFAULT_DIR) sp.set('dir', p.dir)
   if (p.take_late) sp.set('take_late', '1')
+  if (p.follow_up) sp.set('follow_up', '1')
   return sp.toString()
 }
 
@@ -111,7 +116,8 @@ export function hasActiveFilters(p: TicketListParams): boolean {
     p.priority ||
     p.date_from ||
     p.date_to ||
-    p.take_late
+    p.take_late ||
+    p.follow_up
   )
 }
 
@@ -226,6 +232,7 @@ export function buildListQuery(
   if (p.date_from) q.set('date_from', p.date_from)
   if (p.date_to) q.set('date_to', p.date_to)
   if (p.take_late) q.set('take_late', '1')
+  if (p.follow_up) q.set('follow_up', '1')
   q.set('sort', p.sort)
   q.set('dir', p.dir)
   return q

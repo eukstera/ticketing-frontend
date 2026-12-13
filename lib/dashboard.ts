@@ -12,6 +12,8 @@ export interface DashboardOverview {
   pending_confirmation?: number
   /** Tickets on hold (status Pending); absent on an older server. */
   pending?: number
+  /** Unanswered follow-ups from requesters in the department; absent on an older server. */
+  follow_ups?: number
 }
 
 export interface DashboardPriorityStats {

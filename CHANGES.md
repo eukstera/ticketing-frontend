@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-15 — Conversation with the requester, and follow-ups
+
+**Needs the API's chat (ce07666: GET and POST /tickets/{id}/messages, GET /tickets/follow-ups, `follow_up_pending`, `messages_count`, `follow_up=1`, `overview.follow_ups`) and `sound_followup` (b78b704). Release the API first.**
+
+- **Ticket page:** a "Conversation with requester" panel, separate from the internal Comments, with the note "Messages here are visible to the requester." Requester messages sit on the left, staff replies on the right (the requester sees them as "<First name> (ICTS)"). A follow-up is tagged "Follow-up requested", and "Answered" with the time once a reply answers it. Staff reply in a box (1–1000 characters); new messages arrive every 20 seconds while the tab is open. Once the ticket is Completed, Void, Blank or False Alarm it reads "Chat closed", and a Section Secretary can read but not reply. A link ending in `#conversation` scrolls to the panel.
+- **Lists:** an amber "Follow-up" badge on a ticket whose requester is waiting, and a "Follow-up" filter pill on Department Tickets (`follow_up=1`).
+- **Dashboard:** a "Follow-ups" tile (unanswered follow-ups in the department) that opens that list; hidden if the API doesn't send the number.
+- **Feed and bell:** the app polls `/tickets/follow-ups` on the same interval as new tickets; the first poll only records where the feed stands, so old messages never ring. The server decides who receives rows (the assignee, or the handling department's staff and Section Heads when nobody is assigned). A follow-up shows amber as "Follow-up on <number>: <first 80 characters>"; an ordinary message shows quietly as "Message on <number>: …". Both link to the ticket's conversation and count as unread. The bell's heading now reads "Notifications". People outside IT get the bell once a message reaches them.
+- **Alarm:** a follow-up plays its own sound (default Ding-dong) with the user's volume and on/off, a toast, and a browser notification when the tab is in the background. Ordinary messages never make a sound. With "Repeat until I open it", a new follow-up does not start a second loop.
+- **Settings:** a third picker, "Requester follow-ups" (with "Use department default" and Preview), on Profile › Notification sound and in the department default on Admin › Ringtones.
+- Checked with tsc, eslint and Vitest (1105 tests), and end to end on the local stack: a requester message and a follow-up sent through the public endpoint reached the assignee's bell (quiet message entry, amber follow-up with toast), a second follow-up within 5 minutes was refused, and the staff reply showed as "Sample (ICTS)" and marked the follow-up answered, clearing it from the Follow-up filter.
+
 ## 2026-12-14 — Ringtones for the new-ticket alarm
 
 **Needs the API's ringtone endpoints (`/me/ringtone`, `/ringtones`, `/ringtones/{id}/file`, `/admin/ringtone-default`, `/admin/ringtones`). Release the API first; until then the alarm keeps working with the chime and the browser's on/off.**

@@ -1,5 +1,5 @@
 import { isAbortError, isApiError } from '@/lib/api'
-import type { NewTicket, NewTicketsResult } from '@/lib/newTickets'
+import type { NewTicket } from '@/lib/newTickets'
 
 export const POLL_VISIBLE_MS = 20_000
 // A hidden tab is where the alarm matters most, so it keeps polling; browsers
@@ -9,9 +9,16 @@ export const MAX_BACKOFF_MS = 5 * 60_000
 // has_more re-polls immediately, but never loops forever on a misbehaving API.
 const MAX_CHAIN = 5
 
-export interface WatcherDeps {
-  fetchNew: (afterId: number | undefined, signal: AbortSignal) => Promise<NewTicketsResult>
-  onNew: (tickets: NewTicket[]) => void
+/** One page of a cursor feed (new tickets, follow-ups): rows oldest first plus the cursor. */
+export interface FeedPage<T> {
+  tickets: T[]
+  latest_id: number
+  has_more: boolean
+}
+
+export interface WatcherDeps<T = NewTicket> {
+  fetchNew: (afterId: number | undefined, signal: AbortSignal) => Promise<FeedPage<T>>
+  onNew: (tickets: T[]) => void
   hasToken: () => boolean
   isHidden: () => boolean
   /** Subscribe to login/logout; returns an unsubscribe. */
@@ -19,12 +26,12 @@ export interface WatcherDeps {
 }
 
 /**
- * Polls for new tickets. The first poll sends no after_id and only records the
+ * Polls a cursor feed (new tickets, or requester follow-ups). The first poll sends no after_id and only records the
  * baseline (no alarm for tickets that existed at load). Errors are silent and
  * back off; a 401/403 stops it for good. start() is idempotent, so a page that
  * remounts its NavBar keeps the same baseline.
  */
-export function createNewTicketWatcher(deps: WatcherDeps) {
+export function createNewTicketWatcher<T = NewTicket>(deps: WatcherDeps<T>) {
   let running = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let controller: AbortController | null = null

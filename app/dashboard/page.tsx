@@ -106,6 +106,15 @@ export default function HomePage() {
               <StatCard value={stats.overview.pending ?? 0} label="Pending" status="Pending" />
               <StatCard value={stats.overview.completed} label="Completed" status="Completed" />
               <StatCard value={stats.overview.overdue} label="Overdue" status="Overdue" />
+              {typeof stats.overview.follow_ups === 'number' && (
+                <StatCard
+                  value={stats.overview.follow_ups}
+                  label="Follow-ups"
+                  status="Follow-up"
+                  href="/tickets?follow_up=1"
+                  cardClass="bg-amber-100 border-amber-200 text-amber-700 hover:bg-amber-200"
+                />
+              )}
               <StatCard value={stats.overview.false_alarm ?? 0} label="False alarm" status="False Alarm" />
             </div>
 

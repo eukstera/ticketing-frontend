@@ -5,12 +5,14 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Bell, BellRing, Volume2, VolumeX } from 'lucide-react'
 import { hasLoadedRingtoneSettings, previewAlarm, setAlarmEnabled, stopAlarmRepeat } from '@/lib/alarm'
 import { saveMyRingtone } from '@/lib/ringtones'
+import { followUpTitle } from '@/lib/followUps'
 import { relativeTime } from '@/lib/format'
 import {
   getNotifications,
   getServerNotifications,
   markAllRead,
   markRead,
+  notificationKey,
   subscribeNotifications,
   unreadCount,
 } from '@/lib/notifications'
@@ -144,7 +146,7 @@ export default function NotificationBell() {
         >
           <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
             <h2 id={headingId} className="text-sm font-semibold text-gray-800">
-              New tickets
+              Notifications
             </h2>
             <div className="flex items-center gap-1">
               <button
@@ -187,26 +189,28 @@ export default function NotificationBell() {
           ) : (
             <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto">
               {items.map(n => (
-                <li key={n.id}>
+                <li key={notificationKey(n)}>
                   <Link
-                    href={`/tickets/${n.id}`}
+                    href={n.kind ? `/tickets/${n.id}#conversation` : `/tickets/${n.id}`}
                     onClick={() => {
                       stopAlarmRepeat()
-                      markRead(n.id)
+                      markRead(notificationKey(n))
                       setOpen(false)
                     }}
                     className={`flex items-start gap-3 px-4 py-3 transition hover:bg-gray-50 ${FOCUS_RING} focus-visible:ring-inset ${
-                      n.read ? '' : 'bg-blue-50/60'
+                      n.read ? '' : n.kind === 'follow_up' ? 'bg-amber-50' : 'bg-blue-50/60'
                     }`}
                   >
                     <span
                       aria-hidden="true"
-                      className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${n.read ? 'bg-transparent' : 'bg-blue-600'}`}
+                      className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${
+                        n.read ? 'bg-transparent' : n.kind === 'follow_up' ? 'bg-amber-500' : 'bg-blue-600'
+                      }`}
                     />
                     <span className="min-w-0 flex-1">
                       <span className={`block text-sm text-gray-800 ${n.read ? '' : 'font-semibold'}`}>
                         {!n.read && <span className="sr-only">Unread: </span>}
-                        {n.ticket_number}
+                        {n.kind ? followUpTitle({ ticket_number: n.ticket_number, is_follow_up: n.kind === 'follow_up' }) : n.ticket_number}
                       </span>
                       <span className="line-clamp-2 block text-sm text-gray-600">{n.subject}</span>
                       <span className="mt-0.5 block text-xs text-gray-500">

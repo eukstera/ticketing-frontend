@@ -49,7 +49,7 @@ import type { AuthUser } from '@/lib/auth'
 
 const head = { id: 1, department_id: 1, role: { id: 1, name: 'Department Head', key: 'department-head' } } as AuthUser
 
-const mine = { sound: 'chime', sound_urgent: 'alert', volume: 80, repeat: false, enabled: true }
+const mine = { sound: 'chime', sound_urgent: 'alert', sound_followup: 'ding-dong', volume: 80, repeat: false, enabled: true }
 const options = [
   { key: 'chime', name: 'Chime', type: 'builtin', id: null, active: true },
   { key: 'upload:12', name: 'Soft bell', type: 'uploaded', id: 12, active: true },
@@ -136,6 +136,38 @@ describe('Profile: Notification sound', () => {
     expect(save().disabled).toBe(true) // nothing changed yet
   })
 
+  it('has a third picker for requester follow-ups, defaulting to ding-dong', async () => {
+    await mount(<RingtoneSettingsSection />)
+    const followup = q<HTMLSelectElement>('#ringtone_sound_followup')
+    expect(followup.value).toBe('ding-dong')
+    expect(followup.options[0].textContent).toBe('Use department default')
+    expect(document.body.textContent).toContain('Requester follow-ups')
+    await act(async () => q<HTMLButtonElement>('button[aria-label="Preview requester follow-ups"]').click())
+    expect(h.previewSound).toHaveBeenCalledWith('ding-dong', 80)
+  })
+
+  it('saves a follow-up pick, and null for "Use department default"', async () => {
+    await mount(<RingtoneSettingsSection />)
+    const followup = q<HTMLSelectElement>('#ringtone_sound_followup')
+    setValue(followup, 'upload:12')
+    await submit(q<HTMLFormElement>('section form'))
+    expect(h.saveMyRingtone).toHaveBeenLastCalledWith({ ...mine, sound_followup: 'upload:12' })
+
+    setValue(q<HTMLSelectElement>('#ringtone_sound_followup'), '')
+    await act(async () => q<HTMLButtonElement>('button[aria-label="Preview requester follow-ups"]').click())
+    expect(h.previewSound).toHaveBeenLastCalledWith('upload:12', 80) // the saved sound in force
+    await submit(q<HTMLFormElement>('section form'))
+    expect(h.saveMyRingtone).toHaveBeenLastCalledWith({ ...mine, sound_followup: null })
+  })
+
+  it('shows a 422 for the follow-up sound under its picker', async () => {
+    h.saveMyRingtone.mockRejectedValue(new ApiError(422, 'Invalid', { sound_followup: ['That sound is not available.'] }))
+    await mount(<RingtoneSettingsSection />)
+    setValue(q<HTMLSelectElement>('#ringtone_sound_followup'), 'bell')
+    await submit(q<HTMLFormElement>('section form'))
+    expect(alerts()).toContain('That sound is not available.')
+  })
+
   it('previews the picked sound at the current volume', async () => {
     await mount(<RingtoneSettingsSection />)
     setValue(sound(), 'upload:12')
@@ -157,7 +189,7 @@ describe('Profile: Notification sound', () => {
 
     await submit(q<HTMLFormElement>('section form'))
 
-    const expected = { sound: 'bell', sound_urgent: 'upload:12', volume: 45, repeat: true, enabled: false }
+    const expected = { sound: 'bell', sound_urgent: 'upload:12', sound_followup: 'ding-dong', volume: 45, repeat: true, enabled: false }
     expect(h.saveMyRingtone).toHaveBeenCalledWith(expected)
     expect(h.applyRingtoneSettings).toHaveBeenCalledWith(expected)
     expect(h.toast).toHaveBeenCalledWith('Notification sound saved')
@@ -213,7 +245,7 @@ describe('Profile: Notification sound', () => {
     expect(h.previewSound).toHaveBeenCalledWith('chime', 80) // the sound in force until saved
 
     await submit(q<HTMLFormElement>('section form'))
-    expect(h.saveMyRingtone).toHaveBeenCalledWith({ sound: null, sound_urgent: 'alert', volume: 80, repeat: false, enabled: true })
+    expect(h.saveMyRingtone).toHaveBeenCalledWith({ sound: null, sound_urgent: 'alert', sound_followup: 'ding-dong', volume: 80, repeat: false, enabled: true })
     // The API's effective answer becomes the state.
     expect(sound().value).toBe('bell')
     expect(h.applyRingtoneSettings).toHaveBeenCalledWith({ ...mine, sound: 'bell' })
@@ -354,8 +386,13 @@ describe('Admin › Ringtones', () => {
     const defaultForm = () => dept().closest('form') as HTMLFormElement
     const dsound = () => q<HTMLSelectElement>('#default_sound')
     const durgent = () => q<HTMLSelectElement>('#default_sound_urgent')
-    const current = (department_id: number, sound: string | null, sound_urgent: string | null) => ({
-      result: { ringtone_default: { department_id, sound, sound_urgent } },
+    const current = (
+      department_id: number,
+      sound: string | null,
+      sound_urgent: string | null,
+      sound_followup: string | null = null
+    ) => ({
+      result: { ringtone_default: { department_id, sound, sound_urgent, sound_followup } },
     })
 
     it("starts on the Section Head's own department and pre-fills from the API", async () => {
@@ -390,7 +427,12 @@ describe('Admin › Ringtones', () => {
       setValue(dsound(), 'upload:12')
       setValue(durgent(), '')
       await submit(defaultForm())
-      expect(h.saveRingtoneDefault).toHaveBeenCalledWith({ department_id: 2, sound: 'upload:12', sound_urgent: null })
+      expect(h.saveRingtoneDefault).toHaveBeenCalledWith({
+        department_id: 2,
+        sound: 'upload:12',
+        sound_urgent: null,
+        sound_followup: null,
+      })
       expect(h.toast).toHaveBeenCalledWith('Default sounds saved for Pharmacy')
       expect(durgent().value).toBe('')
     })
@@ -412,6 +454,28 @@ describe('Admin › Ringtones', () => {
       expect((byText('button', 'Save default') as HTMLButtonElement).disabled).toBe(true)
       await submit(defaultForm())
       expect(h.saveRingtoneDefault).not.toHaveBeenCalled()
+    })
+
+    it('pre-fills, previews and saves the follow-up default (null = No default)', async () => {
+      h.getRingtoneDefault.mockResolvedValue(current(1, null, null, 'bell'))
+      h.saveRingtoneDefault.mockResolvedValue(current(1, null, null, 'beep'))
+      await mount(<RingtonesPage />)
+      const f = q<HTMLSelectElement>('#default_sound_followup')
+      expect(f.value).toBe('bell')
+      expect(f.options[0].textContent).toBe('No default (Ding-dong)')
+
+      setValue(f, '')
+      await act(async () => f.closest('div')!.querySelector('button')!.click())
+      expect(h.previewSound).toHaveBeenLastCalledWith('ding-dong', undefined)
+
+      setValue(f, 'beep')
+      await submit(defaultForm())
+      expect(h.saveRingtoneDefault).toHaveBeenCalledWith({
+        department_id: 1,
+        sound: null,
+        sound_urgent: null,
+        sound_followup: 'beep',
+      })
     })
 
     it('shows a 422 next to its field', async () => {

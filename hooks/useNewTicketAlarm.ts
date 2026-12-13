@@ -12,7 +12,15 @@ import {
   type AlarmState,
 } from '@/lib/alarm'
 import { getToken, subscribeAuth } from '@/lib/auth'
-import { addNotifications, clearNotifications } from '@/lib/notifications'
+import { describeFollowUps, getFollowUps, type FollowUp } from '@/lib/followUps'
+import {
+  addFollowUps,
+  addNotifications,
+  clearNotifications,
+  getNotifications,
+  getServerNotifications,
+  subscribeNotifications,
+} from '@/lib/notifications'
 import {
   canReceiveTicketAlarm,
   describeNewTickets,
@@ -34,14 +42,15 @@ function announce(tickets: NewTicket[]) {
   addNotifications(tickets)
   playAlarm({ urgent: tickets.some(isUrgentTicket) })
   toast(describeNewTickets(tickets, TOAST_SUBJECT_MAX), 'info', TOAST_MS)
+  browserNotify(tickets.length === 1 ? 'New ticket' : `${tickets.length} new tickets`, describeNewTickets(tickets), 'new-ticket')
+}
 
+// The OS notification only when the page isn't in front of the user: the toast already covers that case.
+function browserNotify(title: string, body: string, tag: string) {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   if (document.visibilityState === 'visible' && document.hasFocus()) return
   try {
-    const n = new Notification(tickets.length === 1 ? 'New ticket' : `${tickets.length} new tickets`, {
-      body: describeNewTickets(tickets),
-      tag: 'new-ticket',
-    })
+    const n = new Notification(title, { body, tag })
     n.onclick = () => {
       window.focus()
       n.close()
@@ -49,6 +58,22 @@ function announce(tickets: NewTicket[]) {
   } catch {
     // Some mobile browsers only allow notifications from a service worker.
   }
+}
+
+// Requester messages: every one goes on the bell's list. Only a follow-up rings,
+// toasts and notifies; an ordinary message stays quiet. A repeating alarm is never
+// stacked (playAlarm leaves a running loop alone for a follow-up).
+export function announceFollowUps(rows: FollowUp[]) {
+  addFollowUps(rows)
+  const followUps = rows.filter(r => r.is_follow_up)
+  if (followUps.length === 0) return
+  playAlarm({ followUp: true })
+  toast(describeFollowUps(followUps), 'info', TOAST_MS)
+  browserNotify(
+    followUps.length === 1 ? 'Requester follow-up' : `${followUps.length} requester follow-ups`,
+    describeFollowUps(followUps, 120),
+    'follow-up'
+  )
 }
 
 // The user's ringtone settings are loaded once per sign-in; an error leaves the
@@ -80,18 +105,44 @@ function getWatcher() {
   return watcher
 }
 
+let followUpWatcher: ReturnType<typeof createNewTicketWatcher<FollowUp>> | null = null
+
+function getFollowUpWatcher() {
+  followUpWatcher ??= createNewTicketWatcher<FollowUp>({
+    fetchNew: getFollowUps,
+    onNew: announceFollowUps,
+    hasToken: () => !!getToken(),
+    isHidden: () => document.visibilityState === 'hidden',
+    subscribeAuth,
+  })
+  return followUpWatcher
+}
+
 /** Runs the new-ticket poller for eligible users and exposes the sound state for the NavBar bell. */
 export function useNewTicketAlarm(): { eligible: boolean; state: AlarmState } {
   const user = useUser()
-  const eligible = canReceiveTicketAlarm(user)
+  const items = useSyncExternalStore(subscribeNotifications, getNotifications, getServerNotifications)
+  // IT staff and Section Heads always get the bell. Anyone else (e.g. the assignee of
+  // another department's ticket) gets it once a requester message has reached them:
+  // the server decides who receives follow-ups, so there is no role check for those.
+  const eligible = canReceiveTicketAlarm(user) || items.length > 0
   const state = useSyncExternalStore(subscribeAlarm, getAlarmState, () => 'on' as AlarmState)
 
-  // No cleanup on unmount: navigating remounts the NavBar. The watcher stops
-  // itself on logout or a 403.
+  // No cleanup on unmount: navigating remounts the NavBar. The watchers stop
+  // themselves on logout or a 403.
+  const canSeeNewTickets = canReceiveTicketAlarm(user)
   useEffect(() => {
-    if (eligible && getToken()) getWatcher().start()
+    if (canSeeNewTickets && getToken()) getWatcher().start()
     else watcher?.stop()
-  }, [eligible])
+  }, [canSeeNewTickets])
+
+  // Requester follow-ups go to whoever the server picks (the assignee, or the handling
+  // department when nobody is assigned), so every signed-in user polls; a 403 stops it.
+  const signedIn = !!user
+  useEffect(() => {
+    if (signedIn && getToken()) getFollowUpWatcher().start()
+    else followUpWatcher?.stop()
+  }, [signedIn])
 
   useEffect(() => {
     if (eligible && getToken()) loadRingtoneSettings()

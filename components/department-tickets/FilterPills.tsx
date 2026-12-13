@@ -19,6 +19,8 @@ export default function FilterPills({
   onPriorityChange,
   takeLate = false,
   onTakeLateChange,
+  followUp = false,
+  onFollowUpChange,
 }: {
   statusPills: StatusPill[]
   priorityPills: PriorityPill[]
@@ -29,6 +31,9 @@ export default function FilterPills({
   /** Only Open tickets past the take target (take_late=1). */
   takeLate?: boolean
   onTakeLateChange?: (value: boolean) => void
+  /** Only tickets with an unanswered follow-up (follow_up=1). */
+  followUp?: boolean
+  onFollowUpChange?: (value: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -119,6 +124,18 @@ export default function FilterPills({
             }`}
           >
             Late to take
+          </button>
+        )}
+        {onFollowUpChange && (
+          <button
+            type="button"
+            onClick={() => onFollowUpChange(!followUp)}
+            aria-pressed={followUp}
+            className={`whitespace-nowrap px-3.5 py-1.5 rounded-full border text-sm font-medium transition ${FOCUS_RING} bg-amber-50 text-amber-800 border-amber-300 ${
+              followUp ? 'ring-2 ring-offset-1 ring-amber-400' : 'opacity-90 hover:opacity-100'
+            }`}
+          >
+            Follow-up
           </button>
         )}
       </div>

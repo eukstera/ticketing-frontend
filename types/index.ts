@@ -245,6 +245,10 @@ export interface BlankJobOrderInfo {
  * Take: working time from the request to the take target; resolve: due date with hold days added.
  */
 export interface TicketClocks {
+  /** The requester asked again and no staff reply has answered yet. */
+  follow_up_pending?: boolean
+  /** Messages in the conversation with the requester. */
+  messages_count?: number
   /** The real instant the ticket must be taken by (working hours counted by the API). */
   take_due_at?: string | null
   /** Working minutes left to take it: negative once late, null once taken. */

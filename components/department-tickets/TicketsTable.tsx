@@ -17,6 +17,7 @@ import ActionCell from './ActionCell'
 import ActionInfo from './ActionInfo'
 import LiveTimer from './LiveTimer'
 import TakeTimer from './TakeTimer'
+import FollowUpBadge from './FollowUpBadge'
 import { takeState } from '@/lib/take'
 import CommentButton from './CommentButton'
 import TimelineStepper from './TimelineStepper'
@@ -199,9 +200,10 @@ function TicketCard({
         <p className="text-sm font-semibold text-gray-800">{ticket.ticket_number}</p>
         <StatusCell ticket={ticket} withTake={false} />
       </div>
-      {takeState(ticket) && (
-        <div className="mt-1 flex justify-end">
+      {(takeState(ticket) || ticket.follow_up_pending) && (
+        <div className="mt-1 flex flex-wrap items-center justify-end gap-2">
           <TakeTimer ticket={ticket} />
+          <FollowUpBadge ticket={ticket} />
         </div>
       )}
 

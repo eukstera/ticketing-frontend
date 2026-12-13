@@ -45,8 +45,8 @@ async function fetchTicketList(
   counts?: ListCounts,
   signal?: AbortSignal
 ): Promise<TicketListResult> {
-  // take_late is only documented for the department list.
-  const sent = endpoint === '/getMyTickets' ? { ...params, take_late: false } : params
+  // take_late and follow_up are only for the department list.
+  const sent = endpoint === '/getMyTickets' ? { ...params, take_late: false, follow_up: false } : params
   const res = await api.get<RawTicketListResponse>(
     `${endpoint}?${buildListQuery(sent, counts).toString()}`,
     { signal }

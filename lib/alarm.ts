@@ -36,6 +36,7 @@ export const BUILTIN_SOUNDS: BuiltinSound[] = [
 
 export const DEFAULT_SOUND = 'chime'
 export const DEFAULT_URGENT_SOUND = 'alert'
+export const DEFAULT_FOLLOWUP_SOUND = 'ding-dong'
 export const REPEAT_EVERY_MS = 10_000
 /** A repeating alarm gives up after this long if nobody reacts. */
 export const REPEAT_CAP_MS = 120_000
@@ -45,6 +46,7 @@ export type SoundSettings = Omit<RingtoneSettings, 'enabled'>
 const DEFAULT_SETTINGS: SoundSettings = {
   sound: DEFAULT_SOUND,
   sound_urgent: DEFAULT_URGENT_SOUND,
+  sound_followup: DEFAULT_FOLLOWUP_SOUND,
   volume: 100,
   repeat: false,
 }
@@ -92,13 +94,15 @@ export function applyRingtoneSettings(next: Partial<RingtoneSettings>) {
   settings = {
     sound: typeof next.sound === 'string' && next.sound ? next.sound : DEFAULT_SOUND,
     sound_urgent: typeof next.sound_urgent === 'string' && next.sound_urgent ? next.sound_urgent : DEFAULT_URGENT_SOUND,
+    sound_followup:
+      typeof next.sound_followup === 'string' && next.sound_followup ? next.sound_followup : DEFAULT_FOLLOWUP_SOUND,
     volume: clampVolume(next.volume),
     repeat: next.repeat === true,
   }
   if (typeof next.enabled === 'boolean') setAlarmEnabled(next.enabled)
   else emit()
   // Have an uploaded pick decoded before the first alarm needs it.
-  for (const key of [settings.sound, settings.sound_urgent]) {
+  for (const key of [settings.sound, settings.sound_urgent, settings.sound_followup]) {
     const id = uploadId(key)
     if (id !== null && ctx) void loadBuffer(id)
   }
@@ -168,7 +172,7 @@ export async function unlockAudio(): Promise<boolean> {
   }
   if (running) {
     // A pick made before the first gesture could not be decoded yet.
-    for (const key of [settings.sound, settings.sound_urgent]) {
+    for (const key of [settings.sound, settings.sound_urgent, settings.sound_followup]) {
       const id = uploadId(key)
       if (id !== null) void loadBuffer(id)
     }
@@ -384,15 +388,18 @@ function startSound(audio: AudioContext, key: string, volume: number, fallback: 
   return true
 }
 
-function slot(urgent: boolean) {
-  return urgent
-    ? { key: settings.sound_urgent, fallback: DEFAULT_URGENT_SOUND }
-    : { key: settings.sound, fallback: DEFAULT_SOUND }
+/** Which of the user's sounds rings: a new ticket (normal or Urgent) or a requester follow-up. */
+export type AlarmKind = 'normal' | 'urgent' | 'followup'
+
+function slot(kind: AlarmKind) {
+  if (kind === 'urgent') return { key: settings.sound_urgent, fallback: DEFAULT_URGENT_SOUND }
+  if (kind === 'followup') return { key: settings.sound_followup, fallback: DEFAULT_FOLLOWUP_SOUND }
+  return { key: settings.sound, fallback: DEFAULT_SOUND }
 }
 
-function ring(audio: AudioContext, urgent: boolean): boolean {
+function ring(audio: AudioContext, kind: AlarmKind): boolean {
   if (audio.currentTime < ringingUntil) return false
-  const { key, fallback } = slot(urgent)
+  const { key, fallback } = slot(kind)
   return startSound(audio, key, settings.volume, fallback)
 }
 
@@ -400,30 +407,34 @@ function ring(audio: AudioContext, urgent: boolean): boolean {
 
 let repeatTimer: ReturnType<typeof setInterval> | null = null
 let repeatStartedAt = 0
-let repeatUrgent = false
+let repeatKind: AlarmKind = 'normal'
 
 /** Stops a repeating alarm (the user opened the bell or a ticket, or muted it). */
 export function stopAlarmRepeat() {
   if (repeatTimer) clearInterval(repeatTimer)
   repeatTimer = null
-  repeatUrgent = false
+  repeatKind = 'normal'
 }
 
 export function isAlarmRepeating(): boolean {
   return repeatTimer !== null
 }
 
-function startRepeat(urgent: boolean) {
-  const wasUrgent = repeatUrgent
+function startRepeat(kind: AlarmKind) {
+  // A follow-up never starts a second loop; the one already running goes on.
+  if (kind === 'followup' && repeatTimer) return
+  const was = repeatKind
+  const running = repeatTimer !== null
   stopAlarmRepeat()
   if (!settings.repeat) return
-  repeatUrgent = urgent || wasUrgent
+  // An Urgent loop stays Urgent when a normal ticket joins it.
+  repeatKind = running && was === 'urgent' && kind === 'normal' ? 'urgent' : kind
   repeatStartedAt = Date.now()
   repeatTimer = setInterval(() => {
     if (Date.now() - repeatStartedAt >= REPEAT_CAP_MS || !isAlarmEnabled()) return stopAlarmRepeat()
     if (ctx && ctx.state === 'running') {
       try {
-        ring(ctx, repeatUrgent)
+        ring(ctx, repeatKind)
       } catch {
         stopAlarmRepeat()
       }
@@ -436,17 +447,17 @@ function startRepeat(urgent: boolean) {
  * repeats it when they asked for that. Returns false when muted, when the browser
  * still blocks audio, or when the previous sound is still ringing (they never layer).
  */
-export function playAlarm(opts: { urgent?: boolean } = {}): boolean {
+export function playAlarm(opts: { urgent?: boolean; followUp?: boolean } = {}): boolean {
   if (!isAlarmEnabled()) return false
   if (!ctx || ctx.state !== 'running') {
     // Not unlocked yet; a later click anywhere will. Nothing to play now.
     void ctx?.resume().catch(() => {})
     return false
   }
-  const urgent = opts.urgent === true
+  const kind: AlarmKind = opts.followUp ? 'followup' : opts.urgent ? 'urgent' : 'normal'
   try {
-    const played = ring(ctx, urgent)
-    startRepeat(urgent)
+    const played = ring(ctx, kind)
+    startRepeat(kind)
     return played
   } catch {
     return false
@@ -457,7 +468,7 @@ export function playAlarm(opts: { urgent?: boolean } = {}): boolean {
 export async function previewAlarm(): Promise<boolean> {
   if (!(await unlockAudio()) || !ctx) return false
   try {
-    return ring(ctx, false)
+    return ring(ctx, 'normal')
   } catch {
     return false
   }

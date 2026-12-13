@@ -178,7 +178,13 @@ describe('settings from the API', () => {
   it('replaces bad values with the defaults', async () => {
     const { applyRingtoneSettings, getSoundSettings } = await load()
     applyRingtoneSettings({ sound: '', sound_urgent: undefined, volume: Number.NaN, repeat: undefined })
-    expect(getSoundSettings()).toEqual({ sound: 'chime', sound_urgent: 'alert', volume: 100, repeat: false })
+    expect(getSoundSettings()).toEqual({
+      sound: 'chime',
+      sound_urgent: 'alert',
+      sound_followup: 'ding-dong',
+      volume: 100,
+      repeat: false,
+    })
   })
 
   it('applies the enabled flag and keeps it as the offline fallback', async () => {
@@ -189,8 +195,15 @@ describe('settings from the API', () => {
 
   it('reports the full settings back for saving', async () => {
     const { applyRingtoneSettings, currentRingtoneSettings } = await load()
-    applyRingtoneSettings({ sound: 'bell', sound_urgent: 'beep', volume: 70, repeat: true, enabled: true })
-    expect(currentRingtoneSettings()).toEqual({ sound: 'bell', sound_urgent: 'beep', volume: 70, repeat: true, enabled: true })
+    applyRingtoneSettings({ sound: 'bell', sound_urgent: 'beep', sound_followup: 'bell', volume: 70, repeat: true, enabled: true })
+    expect(currentRingtoneSettings()).toEqual({
+      sound: 'bell',
+      sound_urgent: 'beep',
+      sound_followup: 'bell',
+      volume: 70,
+      repeat: true,
+      enabled: true,
+    })
   })
 
   it('knows whether the settings were loaded yet, and forgets them on reset', async () => {
@@ -362,5 +375,90 @@ describe('uploaded sounds', () => {
     expect(files.fetchRingtoneFile).toHaveBeenCalledWith(3)
     expect(playAlarm()).toBe(true)
     expect(audio().bufferStarts).toBe(1)
+  })
+})
+
+describe('the requester follow-up sound', () => {
+  it('defaults to ding-dong', async () => {
+    const { getSoundSettings, DEFAULT_FOLLOWUP_SOUND } = await load()
+    expect(DEFAULT_FOLLOWUP_SOUND).toBe('ding-dong')
+    expect(getSoundSettings().sound_followup).toBe('ding-dong')
+  })
+
+  it('rings sound_followup, not the new-ticket or Urgent sound', async () => {
+    const { applyRingtoneSettings, playAlarm, unlockAudio } = await load()
+    await unlockAudio()
+    applyRingtoneSettings({ sound: 'bell', sound_urgent: 'alert', sound_followup: 'beep', volume: 100, repeat: false, enabled: true })
+    expect(playAlarm({ followUp: true })).toBe(true)
+    expect(audio().oscillators).toHaveLength(3) // beep
+    expect(audio().oscillators.at(-1)!.type).toBe('square')
+  })
+
+  it('respects the on/off and the volume like any alarm', async () => {
+    const { applyRingtoneSettings, playAlarm, setAlarmEnabled, unlockAudio } = await load()
+    await unlockAudio()
+    applyRingtoneSettings({ sound_followup: 'ding-dong', volume: 30, enabled: true })
+    expect(playAlarm({ followUp: true })).toBe(true)
+    expect(audio().masterGains[0].gain.value).toBe(0.3)
+    setAlarmEnabled(false)
+    audio().currentTime = 10
+    expect(playAlarm({ followUp: true })).toBe(false)
+  })
+
+  it('falls back to ding-dong when the picked upload is gone', async () => {
+    files.fetchRingtoneFile.mockRejectedValue(new Error('gone'))
+    const { applyRingtoneSettings, playAlarm, unlockAudio } = await load()
+    await unlockAudio()
+    applyRingtoneSettings({ sound_followup: 'upload:8', enabled: true })
+    await flush()
+    playAlarm({ followUp: true })
+    await flush()
+    expect(audio().oscillators).toHaveLength(4) // ding-dong
+  })
+
+  describe('repeat', () => {
+    async function ready() {
+      vi.useFakeTimers()
+      const mod = await load()
+      await mod.unlockAudio()
+      mod.applyRingtoneSettings({ sound: 'beep', sound_urgent: 'alert', sound_followup: 'bell', volume: 100, repeat: true, enabled: true })
+      return mod
+    }
+
+    it('repeats the follow-up sound until stopped', async () => {
+      const { playAlarm, stopAlarmRepeat, isAlarmRepeating, REPEAT_EVERY_MS } = await ready()
+      playAlarm({ followUp: true })
+      expect(isAlarmRepeating()).toBe(true)
+      expect(audio().oscillators).toHaveLength(3) // bell
+      audio().currentTime = 10
+      vi.advanceTimersByTime(REPEAT_EVERY_MS)
+      expect(audio().oscillators).toHaveLength(6)
+      stopAlarmRepeat()
+      expect(isAlarmRepeating()).toBe(false)
+    })
+
+    it('does not start a second loop while one is running', async () => {
+      const { playAlarm, REPEAT_EVERY_MS } = await ready()
+      playAlarm({ followUp: true })
+      audio().currentTime = 1
+      playAlarm({ followUp: true }) // another follow-up, still ringing: nothing new
+      audio().currentTime = 10
+      vi.advanceTimersByTime(REPEAT_EVERY_MS) // one loop: one ring, not two
+      expect(audio().oscillators).toHaveLength(6)
+      audio().currentTime = 20
+      vi.advanceTimersByTime(REPEAT_EVERY_MS)
+      expect(audio().oscillators).toHaveLength(9)
+    })
+
+    it('keeps the running new-ticket loop when a follow-up arrives', async () => {
+      const { playAlarm, REPEAT_EVERY_MS } = await ready()
+      playAlarm() // beep loop
+      audio().currentTime = 5
+      playAlarm({ followUp: true }) // rings the bell once, loop untouched
+      expect(audio().oscillators).toHaveLength(6)
+      audio().currentTime = 15
+      vi.advanceTimersByTime(REPEAT_EVERY_MS)
+      expect(audio().oscillators.at(-1)!.type).toBe('square') // the loop is still beep
+    })
   })
 })

@@ -11,6 +11,7 @@ import FalseAlarmModal from '@/components/FalseAlarmModal'
 import CompleteModal from '@/components/CompleteModal'
 import CloseOnBehalfModal from '@/components/CloseOnBehalfModal'
 import ConfirmationPanel from '@/components/ConfirmationPanel'
+import ConversationPanel from '@/components/ConversationPanel'
 import HoldTicketModal from '@/components/HoldTicketModal'
 import ResumeTicketModal from '@/components/ResumeTicketModal'
 import RequesterEmailEdit from '@/components/ui/RequesterEmailEdit'
@@ -850,6 +851,10 @@ function TicketBody({
         <h2 className="mb-3 text-sm font-semibold text-gray-800">Timeline</h2>
         <TimelineStepper activities={toActivities(ticket)} />
       </section>
+
+      {ticket.status.label !== BLANK_STATUS && (
+        <ConversationPanel ticketId={ticket.id} onChanged={onRetry} onGone={onGone} />
+      )}
 
       {ticket.status.label !== BLANK_STATUS && (
         <section className="rounded-xl border border-gray-200 bg-white p-5">

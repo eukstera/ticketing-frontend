@@ -12,6 +12,8 @@ import { api } from '@/lib/api'
 export interface RingtoneSettings {
   sound: string
   sound_urgent: string
+  /** Rings for a requester follow-up. */
+  sound_followup: string
   /** 0-100. */
   volume: number
   /** Ring again every ~10 s until the user opens the bell. */
@@ -23,9 +25,10 @@ export interface RingtoneSettings {
  * What PUT /me/ringtone takes: every field optional. null clears the user's own
  * choice so the department default applies again; an omitted field is left as it is.
  */
-export type RingtoneInput = Partial<Omit<RingtoneSettings, 'sound' | 'sound_urgent'>> & {
+export type RingtoneInput = Partial<Omit<RingtoneSettings, 'sound' | 'sound_urgent' | 'sound_followup'>> & {
   sound?: string | null
   sound_urgent?: string | null
+  sound_followup?: string | null
 }
 
 export interface RingtoneOption {
@@ -41,12 +44,14 @@ export interface RingtoneDefault {
   department_id: number
   sound: string | null
   sound_urgent: string | null
+  sound_followup: string | null
 }
 
 export interface RingtoneDefaultPayload {
   department_id: number
   sound: string | null
   sound_urgent: string | null
+  sound_followup: string | null
 }
 
 export const RINGTONE_MAX_BYTES = 500 * 1024

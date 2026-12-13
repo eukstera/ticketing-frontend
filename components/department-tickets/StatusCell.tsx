@@ -6,6 +6,7 @@ import { DepartmentTicket } from '@/types'
 import { statusBadgeClass } from '@/lib/styles'
 import { statusLabel } from '@/lib/statuses'
 import TakeTimer from './TakeTimer'
+import FollowUpBadge from './FollowUpBadge'
 import { takeState } from '@/lib/take'
 import { VOID_STATUS } from '@/lib/blankJobOrder'
 
@@ -18,9 +19,10 @@ export default function StatusCell({ ticket, withTake = true }: { ticket: Depart
       >
         {statusLabel(ticket.status)}
       </span>
-      {withTake && takeState(ticket) && (
-        <span className="mt-1 block">
+      {withTake && (takeState(ticket) || ticket.follow_up_pending) && (
+        <span className="mt-1 flex flex-col items-start gap-1">
           <TakeTimer ticket={ticket} />
+          <FollowUpBadge ticket={ticket} />
         </span>
       )}
     </>

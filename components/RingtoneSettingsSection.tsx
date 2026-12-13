@@ -74,7 +74,7 @@ export default function RingtoneSettingsSection() {
     try {
       const res = await saveMyRingtone(draft)
       // The answer is the saved effective settings (a cleared choice shows the default now in force).
-      const next = res.result?.ringtone ?? { ...draft, sound: draft.sound ?? saved?.sound ?? 'chime', sound_urgent: draft.sound_urgent ?? saved?.sound_urgent ?? 'alert' }
+      const next = res.result?.ringtone ?? { ...draft, sound: draft.sound ?? saved?.sound ?? 'chime', sound_urgent: draft.sound_urgent ?? saved?.sound_urgent ?? 'alert', sound_followup: draft.sound_followup ?? saved?.sound_followup ?? 'ding-dong' }
       setSaved(next)
       setDraft(next)
       applyRingtoneSettings(next)
@@ -91,6 +91,7 @@ export default function RingtoneSettingsSection() {
   const changed = !!draft && !!saved && JSON.stringify(draft) !== JSON.stringify(saved)
   const savedSound = saved?.sound
   const savedUrgent = saved?.sound_urgent
+  const savedFollowup = saved?.sound_followup
 
   return (
     <section aria-labelledby="sound-heading" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
@@ -139,6 +140,20 @@ export default function RingtoneSettingsSection() {
             disabled={saving}
             error={errors.sound_urgent?.[0]}
             hint="Rings instead of the sound above when the new ticket is Urgent."
+          />
+
+          <SoundPicker
+            id="ringtone_sound_followup"
+            label="Requester follow-ups"
+            value={draft.sound_followup ?? ''}
+            onChange={sound_followup => change({ sound_followup: sound_followup || null })}
+            defaultLabel="Use department default"
+            fallbackKey={savedFollowup}
+            uploads={uploads}
+            volume={draft.volume}
+            disabled={saving}
+            error={errors.sound_followup?.[0]}
+            hint="Rings when a requester follows up on a ticket you are handling."
           />
 
           <Field

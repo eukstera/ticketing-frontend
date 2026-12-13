@@ -77,11 +77,11 @@ describe('the ringtone API calls', () => {
 
   it('PUT /admin/ringtone-default', async () => {
     fetchMock.mockResolvedValue(json({ result: {} }))
-    await saveRingtoneDefault({ department_id: 2, sound: 'bell', sound_urgent: null })
+    await saveRingtoneDefault({ department_id: 2, sound: 'bell', sound_urgent: null, sound_followup: null })
     expect(lastCall()).toMatchObject({
       path: '/api/admin/ringtone-default',
       method: 'PUT',
-      body: JSON.stringify({ department_id: 2, sound: 'bell', sound_urgent: null }),
+      body: JSON.stringify({ department_id: 2, sound: 'bell', sound_urgent: null, sound_followup: null }),
     })
   })
 

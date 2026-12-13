@@ -25,7 +25,7 @@ import {
   validateRingtoneName,
   type RingtoneOption,
 } from '@/lib/ringtones'
-import { DEFAULT_SOUND, DEFAULT_URGENT_SOUND } from '@/lib/alarm'
+import { DEFAULT_FOLLOWUP_SOUND, DEFAULT_SOUND, DEFAULT_URGENT_SOUND } from '@/lib/alarm'
 import { badgeBase, btnPrimary, btnSecondary, btnSm } from '@/lib/styles'
 
 function UploadCard({ onUploaded }: { onUploaded: () => void }) {
@@ -131,6 +131,7 @@ function DefaultCard({ uploads, ownDepartmentId }: { uploads: RingtoneOption[]; 
   // "" = no default set for the department (sent as null).
   const [sound, setSound] = useState('')
   const [urgent, setUrgent] = useState('')
+  const [followup, setFollowup] = useState('')
   const [loadedFor, setLoadedFor] = useState('')
   const [loadError, setLoadError] = useState('')
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -155,6 +156,7 @@ function DefaultCard({ uploads, ownDepartmentId }: { uploads: RingtoneOption[]; 
         const d = res.result?.ringtone_default
         setSound(d?.sound ?? '')
         setUrgent(d?.sound_urgent ?? '')
+        setFollowup(d?.sound_followup ?? '')
         setLoadError('')
         setLoadedFor(departmentId)
       })
@@ -185,11 +187,13 @@ function DefaultCard({ uploads, ownDepartmentId }: { uploads: RingtoneOption[]; 
         department_id: Number(departmentId),
         sound: sound || null,
         sound_urgent: urgent || null,
+        sound_followup: followup || null,
       })
       const d = res.result?.ringtone_default
       if (d) {
         setSound(d.sound ?? '')
         setUrgent(d.sound_urgent ?? '')
+        setFollowup(d.sound_followup ?? '')
       }
       const name = departments.find(x => String(x.id) === departmentId)?.name ?? 'the department'
       toast(`Default sounds saved for ${name}`)
@@ -253,6 +257,17 @@ function DefaultCard({ uploads, ownDepartmentId }: { uploads: RingtoneOption[]; 
           error={errors.sound_urgent?.[0]}
           defaultLabel="No default (Alert)"
           fallbackKey={DEFAULT_URGENT_SOUND}
+        />
+        <SoundPicker
+          id="default_sound_followup"
+          label="Requester follow-ups"
+          value={followup}
+          onChange={setFollowup}
+          uploads={uploads}
+          disabled={saving || !ready}
+          error={errors.sound_followup?.[0]}
+          defaultLabel="No default (Ding-dong)"
+          fallbackKey={DEFAULT_FOLLOWUP_SOUND}
         />
         <div className="flex justify-end">
           <button type="submit" disabled={saving || (!!departmentId && !ready)} className={btnPrimary}>
