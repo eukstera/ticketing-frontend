@@ -523,3 +523,116 @@ describe('Requester email on Create Ticket', () => {
     expect(fillBlankTicket).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('Helpers on the ticket form', () => {
+  const helperBoxes = () => Array.from(document.querySelectorAll<HTMLInputElement>('#f-buddy_ids input[type="checkbox"]'))
+  const helperNames = () => helperBoxes().map(b => b.closest('label')!.textContent)
+  const pick = (name: string) => click(helperBoxes().find(b => b.closest('label')!.textContent === name)!)
+
+  const basePayload = {
+    service_department: 1,
+    area_supervisor: 'Jane Doe',
+    type_of_concern: 'Software',
+    devices: [],
+    name_of_area: 'Pharmacy',
+    remarks: 'PC will not boot',
+    assigned_user: 5,
+    priority: 3,
+    requestor: 'Ana Cruz',
+    requestor_email: 'a@b.co',
+  }
+
+  function fillCreate(assignee = '5') {
+    click(byText('Software'))
+    setValue($<HTMLSelectElement>('#f-name_of_area')!, 'Pharmacy')
+    setValue($<HTMLInputElement>('#f-area_supervisor')!, 'Jane Doe')
+    setValue($<HTMLInputElement>('#f-requestor_email')!, 'a@b.co')
+    setValue($<HTMLTextAreaElement>('#f-remarks')!, 'PC will not boot')
+    setValue($<HTMLSelectElement>('#f-assigned_user')!, assignee)
+    click(byText('Urgent'))
+  }
+
+  beforeEach(() => {
+    createTicket.mockResolvedValue({ message: 'ok' })
+    fillBlankTicket.mockResolvedValue({ result: { ticket: { id: 7, ticket_number: '10-007-2026' } } })
+  })
+
+  it('offers the same people as Personnel Assigned, optional, and leaves the assignee out', async () => {
+    await render(<TicketForm mode="create" />)
+    expect(helperNames()).toEqual(['Ana Cruz', 'Ben Reyes'])
+    expect($('label[for="f-buddy_ids"]')!.textContent).toContain('Helpers (optional)')
+    setValue($<HTMLSelectElement>('#f-assigned_user')!, '5')
+    expect(helperNames()).toEqual(['Ben Reyes'])
+  })
+
+  it('sends the picked helpers as buddy_ids, and shows them in the preview', async () => {
+    await render(<TicketForm mode="create" />)
+    fillCreate()
+    pick('Ben Reyes')
+    expect(container.textContent).toContain('Helpers')
+    expect(container.textContent).toContain('Ben Reyes')
+    await submit()
+    expect(createTicket).toHaveBeenCalledWith({ ...basePayload, buddy_ids: [6] })
+  })
+
+  it('sends no buddy_ids when none are picked', async () => {
+    await render(<TicketForm mode="create" />)
+    fillCreate()
+    await submit()
+    expect(createTicket.mock.calls[0][0]).not.toHaveProperty('buddy_ids')
+  })
+
+  it('drops a helper who becomes the assignee', async () => {
+    await render(<TicketForm mode="create" />)
+    fillCreate()
+    pick('Ben Reyes')
+    setValue($<HTMLSelectElement>('#f-assigned_user')!, '6')
+    expect(helperNames()).toEqual(['Ana Cruz'])
+    expect(helperBoxes().every(b => !b.checked)).toBe(true)
+    await submit()
+    expect(createTicket.mock.calls[0][0]).toMatchObject({ assigned_user: 6 })
+    expect(createTicket.mock.calls[0][0]).not.toHaveProperty('buddy_ids')
+  })
+
+  it('shows buddy_ids and buddy_ids.N errors on the Helpers field', async () => {
+    createTicket.mockRejectedValue(
+      new ApiError(422, 'Invalid', { 'buddy_ids.0': ['That person is not active staff of this department.'] })
+    )
+    await render(<TicketForm mode="create" />)
+    fillCreate()
+    pick('Ben Reyes')
+    await submit()
+    expect($('#f-buddy_ids-error')!.textContent).toBe('That person is not active staff of this department.')
+    expect(helperBoxes().find(b => b.checked)).toBeTruthy() // the pick is kept
+    expect($('[role="alert"]')!.textContent).toContain('not active staff')
+  })
+
+  it('clears the error once the picks change', async () => {
+    createTicket.mockRejectedValue(new ApiError(422, 'Invalid', { buddy_ids: ['You can add at most 5 helpers.'] }))
+    await render(<TicketForm mode="create" />)
+    fillCreate()
+    pick('Ben Reyes')
+    await submit()
+    expect($('#f-buddy_ids-error')).not.toBeNull()
+    pick('Ben Reyes')
+    expect($('#f-buddy_ids-error')).toBeNull()
+  })
+
+  it('fill-in, Head: sends buddy_ids next to the handover', async () => {
+    currentUser = headUser
+    await render(fillMode)
+    fillValid()
+    pick('Ben Reyes')
+    await submit()
+    expect(fillBlankTicket.mock.calls[0][1]).toMatchObject({ buddy_ids: [6] })
+  })
+
+  it('fill-in, staff: no Helpers field and never buddy_ids', async () => {
+    currentUser = staffUser
+    await render(fillMode)
+    expect($('#f-buddy_ids')).toBeNull()
+    fillValid()
+    await submit()
+    expect(fillBlankTicket.mock.calls[0][1]).not.toHaveProperty('buddy_ids')
+  })
+})

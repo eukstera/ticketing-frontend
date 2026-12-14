@@ -13,8 +13,10 @@ import {
 } from '@/lib/alarm'
 import { getToken, subscribeAuth } from '@/lib/auth'
 import { describeFollowUps, getFollowUps, type FollowUp } from '@/lib/followUps'
+import { describeHelpEvents, getHelpEvents, helpEventRings, type HelpEvent } from '@/lib/helpEvents'
 import {
   addFollowUps,
+  addHelpEvents,
   addNotifications,
   clearNotifications,
   getNotifications,
@@ -76,6 +78,17 @@ export function announceFollowUps(rows: FollowUp[]) {
   )
 }
 
+// Buddy-system events: all go on the bell's list. A help request or an addition rings the
+// new-ticket sound and toasts; someone accepting a request stays quiet.
+export function announceHelpEvents(events: HelpEvent[]) {
+  addHelpEvents(events)
+  const loud = events.filter(helpEventRings)
+  if (loud.length === 0) return
+  playAlarm()
+  toast(describeHelpEvents(loud), 'info', TOAST_MS)
+  browserNotify(loud.length === 1 ? 'Help needed' : `${loud.length} help updates`, describeHelpEvents(loud), 'help')
+}
+
 // The user's ringtone settings are loaded once per sign-in; an error leaves the
 // on/off in localStorage and the default sounds in place.
 let settingsLoaded = false
@@ -118,6 +131,19 @@ function getFollowUpWatcher() {
   return followUpWatcher
 }
 
+let helpWatcher: ReturnType<typeof createNewTicketWatcher<HelpEvent>> | null = null
+
+function getHelpWatcher() {
+  helpWatcher ??= createNewTicketWatcher<HelpEvent>({
+    fetchNew: getHelpEvents,
+    onNew: announceHelpEvents,
+    hasToken: () => !!getToken(),
+    isHidden: () => document.visibilityState === 'hidden',
+    subscribeAuth,
+  })
+  return helpWatcher
+}
+
 /** Runs the new-ticket poller for eligible users and exposes the sound state for the NavBar bell. */
 export function useNewTicketAlarm(): { eligible: boolean; state: AlarmState } {
   const user = useUser()
@@ -142,6 +168,12 @@ export function useNewTicketAlarm(): { eligible: boolean; state: AlarmState } {
   useEffect(() => {
     if (signedIn && getToken()) getFollowUpWatcher().start()
     else followUpWatcher?.stop()
+  }, [signedIn])
+
+  // Help requests go to the whole department, Section Secretary included.
+  useEffect(() => {
+    if (signedIn && getToken()) getHelpWatcher().start()
+    else helpWatcher?.stop()
   }, [signedIn])
 
   useEffect(() => {

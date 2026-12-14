@@ -25,6 +25,7 @@ import {
   type FillBlankPayload,
 } from '@/lib/fillBlank'
 import { getEmployees, Employee } from '@/lib/employees'
+import HelpersPicker, { withoutLead } from '@/components/handlers/HelpersPicker'
 import { getPriorities, getConcernTypes, Priority, LookupItem } from '@/lib/lookups'
 import { getErrorMessage, isAbortError, isApiError, FieldErrors } from '@/lib/api'
 import ErrorState from '@/components/ui/ErrorState'
@@ -99,6 +100,8 @@ export default function TicketForm(props: TicketFormProps) {
   // Fill-in: the member who printed the blank job order owns the ticket; a Head may hand it on.
   const owner = fillTicket?.owner ?? null
   const [assignedUser, setAssignedUser] = useState(owner ? String(owner.id) : '')
+  // Optional helpers (buddies) who work the ticket with the assignee.
+  const [buddyIds, setBuddyIds] = useState<number[]>([])
   const [remarks, setRemarks] = useState('')
   const [requestor, setRequestor] = useState('')
   const [requestorEmail, setRequestorEmail] = useState('')
@@ -260,6 +263,8 @@ export default function TicketForm(props: TicketFormProps) {
         if (requestorEmail.trim()) payload.requestor_email = requestorEmail.trim()
         // Only a Head hands the ticket to someone other than its owner; staff send nothing.
         if (isAdmin(user) && assignedUser && Number(assignedUser) !== owner?.id) payload.assigned_user = Number(assignedUser)
+        // Same rule as assigned_user: only a Head sends helpers (staff get a 403).
+        if (showAssign && helperIds.length > 0) payload.buddy_ids = helperIds
         if (typeOfConcern === HARDWARE_CONCERN) payload.devices = devices.filter(d => d.type.trim())
         await fillBlankTicket(fillTicket.id, payload)
         toast(`Ticket ${fillTicket.ticket_number} saved`)
@@ -274,6 +279,7 @@ export default function TicketForm(props: TicketFormProps) {
         name_of_area: areaConcerned,
         remarks,
         assigned_user: Number(assignedUser),
+        ...(helperIds.length > 0 ? { buddy_ids: helperIds } : {}),
         priority: priority!,
         requestor: user ? `${user.first_name} ${user.last_name}` : '',
         ...(email ? { requestor_email: email } : {}),
@@ -317,6 +323,11 @@ export default function TicketForm(props: TicketFormProps) {
     fillTicket?.ticket_number ?? `${String(now.getMonth() + 1).padStart(2, '0')}-XXX-${now.getFullYear()}`
   const employees = lookups?.employees ?? []
   const showAssign = !fill || isAdmin(user)
+  const helperIds = withoutLead(buddyIds, assignedUser ? Number(assignedUser) : null)
+  const helperPeople = helperIds
+    .map(id => employees.find(u => u.id === id))
+    .filter((p): p is Employee => !!p)
+  const helperNames = helperPeople.map(p => `${p.first_name} ${p.last_name}`).join(', ')
   const assignedPerson = employees.find(u => String(u.id) === assignedUser)
   const assignedPersonName = assignedPerson ? `${assignedPerson.first_name} ${assignedPerson.last_name}` : ''
   const selectedPriority = lookups?.priorities.find(p => p.id === priority)
@@ -661,7 +672,12 @@ export default function TicketForm(props: TicketFormProps) {
                   {...control}
                   disabled={!lookups}
                   value={assignedUser}
-                  onChange={e => { setAssignedUser(e.target.value); clearFieldError('assigned_user') }}
+                  onChange={e => {
+                    setAssignedUser(e.target.value)
+                    // The assignee can't also be a helper.
+                    setBuddyIds(prev => withoutLead(prev, Number(e.target.value) || null))
+                    clearFieldError('assigned_user')
+                  }}
                   className={fieldClass(control['aria-invalid'])}
                 >
                   {(!fill || !owner) && (
@@ -681,6 +697,19 @@ export default function TicketForm(props: TicketFormProps) {
                 </select>
               )}
             </Field>}
+
+            {/* Helpers: optional buddies of the assignee (Fill-in: Heads only, like Assign to) */}
+            {showAssign && (
+              <HelpersPicker
+                employees={employees}
+                value={buddyIds}
+                onChange={ids => { setBuddyIds(ids); clearFieldError('buddy_ids') }}
+                leadId={assignedUser ? Number(assignedUser) : null}
+                loading={!lookups}
+                disabled={submitting}
+                error={fe('buddy_ids')?.[0]}
+              />
+            )}
 
             {/* Priority */}
             <FieldGroup id="f-priority" icon={Clock} label="Priority" required error={fe('priority')?.[0]}>
@@ -765,6 +794,7 @@ export default function TicketForm(props: TicketFormProps) {
                 <PreviewRow label="Concern" value={typeOfConcern} />
                 <PreviewRow label="Area" value={areaConcerned} />
                 <PreviewRow label="Assigned" value={assignedPersonName} />
+                {showAssign && <PreviewRow label="Helpers" value={helperNames} />}
             </div>
 
             {/* Perforated divider with half-circle notches */}

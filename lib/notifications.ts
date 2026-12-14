@@ -1,10 +1,18 @@
 import { clipBody, type FollowUp } from '@/lib/followUps'
+import { helpEventText, type HelpEvent } from '@/lib/helpEvents'
 import { ticketSubject, type NewTicket } from '@/lib/newTickets'
 
 // Client-side list behind the NavBar bell. A module singleton (every page mounts
 // its own NavBar), mirrored in sessionStorage so a navigation or reload keeps
 // the unread state; cleared on logout. The list is replaced, never mutated, so
 // it can be a useSyncExternalStore snapshot.
+
+export type NotificationKind = 'follow_up' | 'message' | 'help_requested' | 'added_as_helper' | 'help_accepted'
+
+/** Help entries show their own sentence and have no requester. */
+export function isHelpKind(kind: NotificationKind | undefined): boolean {
+  return kind === 'help_requested' || kind === 'added_as_helper' || kind === 'help_accepted'
+}
 
 export interface TicketNotification {
   /** The ticket id (also the detail page route). */
@@ -16,8 +24,10 @@ export interface TicketNotification {
   created_at: string
   read: boolean
   /** Absent = a new ticket. A requester follow-up (rang the alarm) or an ordinary message (quiet). */
-  kind?: 'follow_up' | 'message'
-  /** Only for kind set: "m:<message id>", since `id` is the ticket and several messages share it. */
+  kind?: NotificationKind
+  /** Help entries: the request the bell's Accept button accepts (help_requested only). */
+  help_request_id?: number | null
+  /** Only for kind set: "m:<message id>" ("h:<event id>" for help entries), since `id` is the ticket and several messages share it. */
   key?: string
 }
 
@@ -42,7 +52,7 @@ function isNotification(v: unknown): v is TicketNotification {
     typeof n.subject === 'string' &&
     typeof n.created_at === 'string' &&
     typeof n.read === 'boolean' &&
-    (n.kind === undefined || n.kind === 'follow_up' || n.kind === 'message') &&
+    (n.kind === undefined || ['follow_up', 'message', 'help_requested', 'added_as_helper', 'help_accepted'].includes(n.kind)) &&
     (n.key === undefined || typeof n.key === 'string')
   )
 }
@@ -127,6 +137,31 @@ export function addFollowUps(rows: FollowUp[]) {
       subject: clipBody(f.body),
       requester: f.requester,
       created_at: f.created_at,
+      read: false,
+    })
+  }
+  if (fresh.length === 0) return
+  set([...fresh, ...current].slice(0, MAX_NOTIFICATIONS))
+}
+
+/** Adds unread entries for help events the list doesn't have yet. `events` is oldest first. */
+export function addHelpEvents(events: HelpEvent[]) {
+  const current = getNotifications()
+  const known = new Set(current.map(notificationKey))
+  const fresh: TicketNotification[] = []
+  for (const e of events) {
+    const key = `h:${e.id}`
+    if (known.has(key)) continue
+    known.add(key)
+    fresh.unshift({
+      id: e.ticket_id,
+      key,
+      kind: e.type,
+      help_request_id: e.help_request_id ?? null,
+      ticket_number: e.ticket_number,
+      subject: helpEventText(e),
+      requester: e.actor_name,
+      created_at: e.created_at,
       read: false,
     })
   }

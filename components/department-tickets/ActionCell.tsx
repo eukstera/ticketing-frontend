@@ -36,7 +36,7 @@ export default function ActionCell({
   onHold,
   onResume,
 }: {
-  ticket: Pick<DepartmentTicket, 'id' | 'status' | 'department_id' | 'assigned_activity' | 'can_hold' | 'can_resume'> & {
+  ticket: Pick<DepartmentTicket, 'id' | 'status' | 'department_id' | 'assigned_activity' | 'can_hold' | 'can_resume' | 'is_lead' | 'is_buddy' | 'can_complete'> & {
     requester_email?: string | null
   }
   /** Used in the buttons' accessible names ("Take ticket 10-001-2026"). */

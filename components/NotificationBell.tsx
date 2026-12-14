@@ -3,6 +3,9 @@
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Bell, BellRing, Volume2, VolumeX } from 'lucide-react'
+import { toast } from '@/components/Toast'
+import { getErrorMessage } from '@/lib/api'
+import { acceptHelpErrorMessage, acceptHelpRequest } from '@/lib/handlers'
 import { hasLoadedRingtoneSettings, previewAlarm, setAlarmEnabled, stopAlarmRepeat } from '@/lib/alarm'
 import { saveMyRingtone } from '@/lib/ringtones'
 import { followUpTitle } from '@/lib/followUps'
@@ -12,6 +15,7 @@ import {
   getServerNotifications,
   markAllRead,
   markRead,
+  isHelpKind,
   notificationKey,
   subscribeNotifications,
   unreadCount,
@@ -40,6 +44,9 @@ export default function NotificationBell() {
   const unread = unreadCount(items)
   const [open, setOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  // Help requests accepted from here (or answered 409), so the button goes away; and the one in flight.
+  const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set())
+  const [accepting, setAccepting] = useState<string | null>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -103,6 +110,24 @@ export default function NotificationBell() {
     saveEnabled(true)
     void previewAlarm()
     requestNotificationPermission()
+  }
+
+  async function accept(n: (typeof items)[number]) {
+    const key = notificationKey(n)
+    if (n.help_request_id == null || accepting) return
+    setAccepting(key)
+    try {
+      await acceptHelpRequest(n.help_request_id)
+      toast(`You joined ${n.ticket_number} as helper`, 'success')
+      markRead(key)
+      setAccepted(prev => new Set(prev).add(key))
+    } catch (err) {
+      const already = acceptHelpErrorMessage(err)
+      if (already) setAccepted(prev => new Set(prev).add(key))
+      toast(already ?? getErrorMessage(err, "Couldn't accept the request. Try again."), 'error')
+    } finally {
+      setAccepting(null)
+    }
   }
 
   const soundOn = state !== 'off'
@@ -191,7 +216,7 @@ export default function NotificationBell() {
               {items.map(n => (
                 <li key={notificationKey(n)}>
                   <Link
-                    href={n.kind ? `/tickets/${n.id}#conversation` : `/tickets/${n.id}`}
+                    href={isHelpKind(n.kind) ? `/tickets/${n.id}` : n.kind ? `/tickets/${n.id}#conversation` : `/tickets/${n.id}`}
                     onClick={() => {
                       stopAlarmRepeat()
                       markRead(notificationKey(n))
@@ -210,14 +235,31 @@ export default function NotificationBell() {
                     <span className="min-w-0 flex-1">
                       <span className={`block text-sm text-gray-800 ${n.read ? '' : 'font-semibold'}`}>
                         {!n.read && <span className="sr-only">Unread: </span>}
-                        {n.kind ? followUpTitle({ ticket_number: n.ticket_number, is_follow_up: n.kind === 'follow_up' }) : n.ticket_number}
+                        {isHelpKind(n.kind)
+                          ? n.subject
+                          : n.kind
+                            ? followUpTitle({ ticket_number: n.ticket_number, is_follow_up: n.kind === 'follow_up' })
+                            : n.ticket_number}
                       </span>
-                      <span className="line-clamp-2 block text-sm text-gray-600">{n.subject}</span>
+                      {!isHelpKind(n.kind) && <span className="line-clamp-2 block text-sm text-gray-600">{n.subject}</span>}
                       <span className="mt-0.5 block text-xs text-gray-500">
                         {[n.requester, relativeTime(n.created_at, now)].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                   </Link>
+                  {n.kind === 'help_requested' && n.help_request_id != null && !accepted.has(notificationKey(n)) && (
+                    <div className="px-4 pb-3 pl-9">
+                      <button
+                        type="button"
+                        onClick={() => void accept(n)}
+                        disabled={accepting !== null}
+                        aria-label={`Accept help request on ${n.ticket_number}`}
+                        className={`rounded-md bg-green-600 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-green-700 disabled:opacity-60 ${FOCUS_RING}`}
+                      >
+                        {accepting === notificationKey(n) ? 'Accepting…' : 'Accept'}
+                      </button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

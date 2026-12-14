@@ -13,6 +13,7 @@ export const CREATE_TICKET_FIELDS = [
   'area_supervisor',
   'remarks',
   'assigned_user',
+  'buddy_ids',
   'priority',
 ] as const
 
@@ -25,6 +26,7 @@ export const CREATE_FORM_FIELDS = [
   'requestor_email',
   'remarks',
   'assigned_user',
+  'buddy_ids',
   'priority',
 ] as const
 
@@ -48,6 +50,8 @@ const ALIASES: Record<string, Known> = {
 }
 
 const DEVICE_ROW = /^devices\.(\d+)\.(type|quantity)$/
+// buddy_ids.N is one chosen helper; its message shows under the Helpers field.
+const BUDDY_ROW = /^buddy_ids\.\d+$/
 
 export interface MappedCreateTicketErrors {
   /** Errors for keys that have a control, keyed by the form's field names (device rows keep `devices.N.type|quantity`). */
@@ -87,6 +91,11 @@ export function mapCreateTicketErrors(
       if (!firstDeviceRow || row.index < firstDeviceRow.index) firstDeviceRow = row
       // The group error shown under the list, so the message is not lost.
       if (!fieldErrors.devices) fieldErrors.devices = [`Device ${row.index + 1}: ${message}`]
+      continue
+    }
+
+    if (BUDDY_ROW.test(rawKey) && fields.includes('buddy_ids')) {
+      if (!fieldErrors.buddy_ids) fieldErrors.buddy_ids = [message]
       continue
     }
 

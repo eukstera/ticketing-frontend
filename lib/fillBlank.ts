@@ -21,6 +21,8 @@ export interface FillBlankPayload {
   priority: number
   /** A Head may pass any department member; staff only their own id. */
   assigned_user?: number
+  /** Helpers (buddies); a Head only. Left out when none. */
+  buddy_ids?: number[]
   /** Required when type_of_concern is "Hardware". */
   devices?: CreateTicketDevice[]
 }

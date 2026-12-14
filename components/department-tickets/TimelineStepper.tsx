@@ -1,4 +1,4 @@
-import { Pencil, Printer, XCircle } from 'lucide-react'
+import { LifeBuoy, Pencil, Printer, UserMinus, UserPlus, XCircle, type LucideIcon } from 'lucide-react'
 import { DateActivity } from '@/types'
 import { falseAlarmTimelineSequence, fullTimelineSequence, type TimelineStep } from '@/lib/styles'
 import { isRejectedNow, latestActivity } from '@/lib/falseAlarm'
@@ -8,7 +8,7 @@ import { currentDispute } from '@/lib/confirmation'
 // the steps show the latest entry of each category and the full back-and-forth
 // is listed under the stepper. A completion only appears there when it carries
 // notes (the steps already show when it happened).
-const HISTORY_CATEGORY = /False Alarm|Reopened|Confirmed|Disputed|Auto-closed|Reassigned|On Hold|Resumed/
+const HISTORY_CATEGORY = /False Alarm|Reopened|Confirmed|Disputed|Auto-closed|Reassigned|On Hold|Resumed|Help Requested|Helper Joined|Helper Removed/
 
 // Blank job orders: printed first, then either filled in (and a normal ticket
 // from there) or voided.
@@ -36,11 +36,21 @@ const TONES = {
   orange: 'bg-orange-50 text-orange-900',
 } as const
 
-function describeEntry(entry: DateActivity): { title: string; tone: keyof typeof TONES; remarkLabel: string } {
+// The API's category ids for the buddy system; the label is the fallback for an older response.
+const HELP_REQUESTED_ID = 15
+const HELPER_JOINED_ID = 16
+const HELPER_REMOVED_ID = 17
+const HELP_CATEGORY_IDS: number[] = [HELP_REQUESTED_ID, HELPER_JOINED_ID, HELPER_REMOVED_ID]
+
+function describeEntry(entry: DateActivity): { title: string; tone: keyof typeof TONES; remarkLabel: string; icon?: LucideIcon } {
   const category = entry.date_category.category
   const by = entry.user ? ` by ${entry.user}` : ''
   // The remarks already say who it went from and to (and why), as the API wrote them.
   // The remarks are "Reason: <text>[; Expected: YYYY-MM-DD]" for a hold and the note for a resume.
+  // Buddy system. The remarks are the lead's note (request) or how the helper joined or left.
+  if (entry.date_category_id === HELP_REQUESTED_ID || category.includes('Help Requested')) return { title: `Help requested${by}`, tone: 'amber', remarkLabel: 'Note', icon: LifeBuoy }
+  if (entry.date_category_id === HELPER_JOINED_ID || category.includes('Helper Joined')) return { title: `Helper joined${by}`, tone: 'green', remarkLabel: 'Details', icon: UserPlus }
+  if (entry.date_category_id === HELPER_REMOVED_ID || category.includes('Helper Removed')) return { title: `Helper removed${by}`, tone: 'gray', remarkLabel: 'Details', icon: UserMinus }
   if (category.includes('On Hold')) return { title: `Put on hold${by}`, tone: 'orange', remarkLabel: '' }
   if (category.includes('Resumed')) return { title: `Resumed${by}`, tone: 'green', remarkLabel: 'Note' }
   if (category.includes('Reassigned')) return { title: `Reassigned${by}`, tone: 'gray', remarkLabel: 'Details' }
@@ -62,6 +72,7 @@ function historyOf(activities: DateActivity[] | undefined): DateActivity[] {
     .filter(
       ({ a }) =>
         HISTORY_CATEGORY.test(a.date_category.category) ||
+        HELP_CATEGORY_IDS.includes(a.date_category_id) ||
         (a.date_category.category.includes('Completed') && !!a.remarks)
     )
     .sort((x, y) => Date.parse(x.a.created_at) - Date.parse(y.a.created_at) || x.index - y.index)
@@ -149,11 +160,12 @@ export default function TimelineStepper({ activities }: { activities: DateActivi
     {history.length > 0 && (
       <ul aria-label="Ticket history" className="mt-3 space-y-2">
         {history.map(entry => {
-          const { title, tone, remarkLabel } = describeEntry(entry)
+          const { title, tone, remarkLabel, icon: Icon } = describeEntry(entry)
           const when = new Date(entry.created_at)
           return (
             <li key={entry.id} className={`rounded-lg px-3 py-2 text-sm ${TONES[tone]}`}>
               <p className="font-medium">
+                {Icon && <Icon size={14} className="mr-1.5 inline align-text-bottom" aria-hidden="true" />}
                 {title}
                 <span className="font-normal opacity-80">
                   {' · '}

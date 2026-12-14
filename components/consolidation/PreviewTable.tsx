@@ -72,6 +72,7 @@ export default function PreviewTable({
         <tbody>
           {tickets.map(t => {
             const handler = nameParts(t.handled_by)
+            const helpers = (t.handlers ?? []).filter(h => h.role === 'buddy').map(h => h.name)
             const priority = t.priority ? (PRIORITY_STYLES[t.priority] ?? PRIORITY_FALLBACK) : null
             return (
               <tr key={t.id} className="group border-b border-gray-100 last:border-0 hover:bg-gray-50">
@@ -100,10 +101,13 @@ export default function PreviewTable({
                 </td>
                 <td className="px-4 py-3">
                   {t.handled_by ? (
-                    <span className="flex items-center gap-2">
-                      <Avatar firstName={handler.first} lastName={handler.last} size="sm" />
-                      <span className="text-gray-800">{t.handled_by}</span>
-                    </span>
+                    <>
+                      <span className="flex items-center gap-2">
+                        <Avatar firstName={handler.first} lastName={handler.last} size="sm" />
+                        <span className="text-gray-800">{t.handled_by}</span>
+                      </span>
+                      {helpers.length > 0 && <p className="mt-0.5 text-xs text-gray-500">{`+ ${helpers.join(", ")}`}</p>}
+                    </>
                   ) : (
                     DASH
                   )}

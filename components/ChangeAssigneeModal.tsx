@@ -19,6 +19,8 @@ interface Props {
   departmentId: number
   /** The current assignee is left out of the list. */
   currentAssigneeId?: number | null
+  /** Named in the note that the current lead stays on as a helper. */
+  currentAssigneeName?: string | null
   onClose: () => void
   /** Saves the change. Throw to keep the dialog open; the message is shown inline. */
   onSubmit: (ticketId: number, employee: Employee, reason: string) => Promise<void>
@@ -35,6 +37,7 @@ function Dialog({
   ticketStatus,
   departmentId,
   currentAssigneeId,
+  currentAssigneeName,
   onClose,
   onSubmit,
 }: Omit<Props, 'isOpen' | 'ticketId'> & { ticketId: number }) {
@@ -118,6 +121,11 @@ function Dialog({
         </>
       }
     >
+      {currentAssigneeId != null && (
+        <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          {currentAssigneeName ? `${currentAssigneeName}, the current lead,` : 'The current lead'} will stay on this ticket as a helper.
+        </p>
+      )}
       {creditsMove(ticketStatus) && (
         <p className="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">{CREDIT_NOTE}</p>
       )}

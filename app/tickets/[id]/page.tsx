@@ -48,6 +48,29 @@ import {
 } from '@/lib/tickets'
 import { BLANK_STATUS, VOID_STATUS } from '@/lib/blankJobOrder'
 import { completeTicket } from '@/lib/complete'
+import {
+  acceptHelpErrorMessage,
+  acceptHelpRequest,
+  addBuddy,
+  addBuddyErrorMessage,
+  BUDDY_CAP,
+  BUDDY_CAP_MESSAGE,
+  canAcceptHelp,
+  canCancelHelp,
+  canHandle,
+  canManageBuddies,
+  canRequestHelp,
+  cancelHelpRequest,
+  hasBuddyRoom,
+  removeBuddy,
+  requestHelp,
+  requestHelpErrorMessage,
+} from '@/lib/handlers'
+import AskForHelpModal from '@/components/AskForHelpModal'
+import AddHandlerModal from '@/components/AddHandlerModal'
+import HandlersSection from '@/components/handlers/HandlersSection'
+import HelpRequestBanner from '@/components/handlers/HelpRequestBanner'
+import type { Handler } from '@/types'
 import { ALREADY_DELETED_MESSAGE, TICKET_GONE_TITLE, canDeleteTicket, isTicketGone } from '@/lib/deleteTicket'
 import { canCloseOnBehalf, canResendConfirmation, completionMessage } from '@/lib/confirmation'
 import TakeTimer from '@/components/department-tickets/TakeTimer'
@@ -85,7 +108,7 @@ function toActivities(ticket: TicketDetail): DateActivity[] {
   return ticket.timeline.map(t => ({
     id: t.id,
     ticket_id: ticket.id,
-    date_category_id: 0,
+    date_category_id: t.category_id ?? 0,
     user_id: 0,
     status: 1,
     created_at: t.created_at,
@@ -98,11 +121,14 @@ function toActivities(ticket: TicketDetail): DateActivity[] {
 // ActionCell only reads these fields of a list row.
 function toActionTicket(
   ticket: TicketDetail
-): Pick<DepartmentTicket, 'id' | 'status' | 'department_id' | 'assigned_activity' | 'can_hold' | 'can_resume'> & { requester_email?: string | null } {
+): Pick<DepartmentTicket, 'id' | 'status' | 'department_id' | 'assigned_activity' | 'can_hold' | 'can_resume' | 'is_lead' | 'is_buddy' | 'can_complete'> & { requester_email?: string | null } {
   return {
     id: ticket.id,
     can_hold: ticket.can_hold,
     can_resume: ticket.can_resume,
+    is_lead: ticket.is_lead,
+    is_buddy: ticket.is_buddy,
+    can_complete: ticket.can_complete,
     requester_email: ticket.requester_email,
     status: ticket.status.label,
     department_id: ticket.department.id,
@@ -110,6 +136,14 @@ function toActionTicket(
       ? { id: 0, created_at: '', user: personName(ticket.assignee) ?? '', user_id: ticket.assignee.id }
       : null,
   }
+}
+
+// Who asked: the request's own requester, else the lead.
+function helpRequesterName(ticket: TicketDetail): string | null {
+  const by = ticket.open_help_request?.requested_by
+  if (typeof by === 'string') return by
+  if (by) return by.name
+  return personName(ticket.assignee)
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -146,6 +180,10 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
   const [reopenOpen, setReopenOpen] = useState(false)
   const [voidOpen, setVoidOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [askOpen, setAskOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
+  // A help-request or buddy call is running; the buttons wait.
+  const [handlersBusy, setHandlersBusy] = useState(false)
   // An action met a 404: the ticket was deleted while this page was open.
   const [gone, setGone] = useState(false)
   const jobOrder = useJobOrderDownload({ onGone: () => setGone(true) })
@@ -214,9 +252,10 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
     }
   }
 
-  async function handleAssign(id: number, userId: number) {
+  async function handleAssign(id: number, userId: number, buddyIds?: number[]) {
     try {
-      await assignTicket(id, userId)
+      if (buddyIds?.length) await assignTicket(id, userId, buddyIds)
+      else await assignTicket(id, userId)
     } catch (err) {
       if (isTicketGone(err)) return setGone(true)
       throw err
@@ -297,6 +336,85 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
     }
     toast(`Ticket ${state?.ticket?.ticket_number ?? ''} deleted`.replace('  ', ' '))
     router.replace('/tickets')
+  }
+
+  // The buddy calls answer with the whole updated ticket: show it instead of loading it again.
+  // An answer without one (an older API) falls back to a reload.
+  function applyTicket(result: unknown) {
+    const next = result as Partial<TicketDetail> | null | undefined
+    if (next && typeof next === 'object' && typeof next.id === 'number' && next.status) {
+      setState({ id: ticketId, ticket: next as TicketDetail, status: null, error: '' })
+    } else {
+      refresh()
+    }
+  }
+
+  // Lead only. Throws on failure so the dialog stays open and shows the message.
+  async function handleAskForHelp(id: number, note: string) {
+    let next: unknown
+    try {
+      next = await requestHelp(id, note)
+    } catch (err) {
+      if (isApiError(err) && err.status === 409) refresh()
+      if (isTicketGone(err)) return setGone(true)
+      const message = requestHelpErrorMessage(err)
+      throw message && isApiError(err) ? new ApiError(err.status, message) : err
+    }
+    toast('Help requested. Department staff can now accept.')
+    applyTicket(next)
+  }
+
+  // Runs one buddy call with the shared busy flag, the 404 and the toast on failure.
+  async function runHandlerAction(action: () => Promise<unknown>, done: string, failure: (err: unknown) => string | null) {
+    if (handlersBusy) return
+    setHandlersBusy(true)
+    try {
+      applyTicket(await action())
+      toast(done)
+    } catch (err) {
+      console.error(err)
+      if (isTicketGone(err)) setGone(true)
+      else toast(failure(err) ?? getErrorMessage(err, "Couldn't update the handlers. Try again."), 'error')
+      // Show what the ticket is now (someone may have been first).
+      if (!isTicketGone(err)) refresh()
+    } finally {
+      setHandlersBusy(false)
+    }
+  }
+
+  function handleCancelRequest() {
+    const request = state?.ticket?.open_help_request
+    if (!request) return
+    void runHandlerAction(() => cancelHelpRequest(ticketId, request.id), 'Help request cancelled', () => null)
+  }
+
+  function handleAcceptHelp() {
+    const request = state?.ticket?.open_help_request
+    if (!request) return
+    void runHandlerAction(() => acceptHelpRequest(request.id), 'You joined this ticket as a helper', acceptHelpErrorMessage)
+  }
+
+  function handleRemoveBuddy(handler: Handler) {
+    void runHandlerAction(() => removeBuddy(ticketId, handler.id), `${handler.name} removed from this ticket`, () => null)
+  }
+
+  function handleLeave(handler: Handler) {
+    void runHandlerAction(() => removeBuddy(ticketId, handler.id), 'You left this ticket', () => null)
+  }
+
+  // Section Heads only. Throws on failure so the dialog stays open and shows the message.
+  async function handleAddHandler(id: number, person: Employee) {
+    let next: unknown
+    try {
+      next = await addBuddy(id, person.id)
+    } catch (err) {
+      if (isTicketGone(err)) return setGone(true)
+      const message = addBuddyErrorMessage(err)
+      if (isApiError(err) && err.status === 422) refresh()
+      throw message && isApiError(err) ? new ApiError(err.status, message) : err
+    }
+    toast(`${person.first_name} ${person.last_name} added as a helper`)
+    applyTicket(next)
   }
 
   async function handleConfirmResend() {
@@ -470,9 +588,35 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
             canDelete={canDeleteTicket(user)}
             onDelete={() => setDeleteOpen(true)}
             onGone={() => setGone(true)}
+            handlersBusy={handlersBusy}
+            onAskForHelp={() => setAskOpen(true)}
+            onCancelRequest={handleCancelRequest}
+            onAcceptHelp={handleAcceptHelp}
+            onAddHandler={() => setAddOpen(true)}
+            onRemoveBuddy={handleRemoveBuddy}
+            onLeave={handleLeave}
           />
         )}
       </main>
+
+      <AskForHelpModal
+        isOpen={askOpen && !gone}
+        ticketId={askOpen ? ticketId : null}
+        ticketNumber={ticket?.ticket_number}
+        onClose={() => setAskOpen(false)}
+        onSubmit={handleAskForHelp}
+      />
+
+      <AddHandlerModal
+        isOpen={addOpen && !gone}
+        ticketId={addOpen ? ticketId : null}
+        departmentId={ticket?.department.id ?? 0}
+        handlerIds={(ticket?.handlers ?? []).map(h => h.id).concat(ticket?.assignee ? [ticket.assignee.id] : [])}
+        atCap={!!ticket && !hasBuddyRoom(ticket)}
+        capHint={BUDDY_CAP_MESSAGE}
+        onClose={() => setAddOpen(false)}
+        onAdd={handleAddHandler}
+      />
 
       <AssignModal
         isOpen={assignOpen && !gone}
@@ -557,6 +701,7 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
         ticketStatus={ticket?.status.label ?? ''}
         departmentId={ticket?.department.id ?? 0}
         currentAssigneeId={ticket?.assignee?.id}
+        currentAssigneeName={personName(ticket?.assignee ?? null)}
         onClose={() => setReassignOpen(false)}
         onSubmit={handleReassign}
       />
@@ -605,6 +750,13 @@ function TicketBody({
   canDelete,
   onDelete,
   onGone,
+  handlersBusy,
+  onAskForHelp,
+  onCancelRequest,
+  onAcceptHelp,
+  onAddHandler,
+  onRemoveBuddy,
+  onLeave,
 }: {
   ticket: TicketDetail
   refreshError: string
@@ -628,6 +780,13 @@ function TicketBody({
   canDelete: boolean
   onDelete: () => void
   onGone: () => void
+  handlersBusy: boolean
+  onAskForHelp: () => void
+  onCancelRequest: () => void
+  onAcceptHelp: () => void
+  onAddHandler: () => void
+  onRemoveBuddy: (handler: Handler) => void
+  onLeave: (handler: Handler) => void
 }) {
   const user = useUser()
   const priorityStyle = PRIORITY_STYLES[ticket.priority.level] ?? PRIORITY_FALLBACK
@@ -783,6 +942,31 @@ function TicketBody({
         )}
       </section>
 
+      {ticket.open_help_request && canAcceptHelp(ticket, user) && (
+        <HelpRequestBanner
+          leadName={helpRequesterName(ticket) ?? 'The lead'}
+          note={ticket.open_help_request.note}
+          accepting={handlersBusy}
+          onAccept={onAcceptHelp}
+        />
+      )}
+
+      <HandlersSection
+        handlers={ticket.handlers ?? []}
+        currentUserId={user?.id}
+        canManage={canManageBuddies(ticket, user)}
+        atCap={!hasBuddyRoom(ticket)}
+        capHint={`This ticket already has ${BUDDY_CAP} helpers, the most it can have. Remove one to add another.`}
+        canAsk={canRequestHelp(ticket, user)}
+        waitingRequest={canCancelHelp(ticket, user) ? (ticket.open_help_request ?? null) : null}
+        busy={handlersBusy}
+        onAsk={onAskForHelp}
+        onCancelRequest={onCancelRequest}
+        onAdd={onAddHandler}
+        onRemove={onRemoveBuddy}
+        onLeave={onLeave}
+      />
+
       {ticket.confirmation && (
         <ConfirmationPanel
           confirmation={ticket.confirmation}
@@ -859,7 +1043,7 @@ function TicketBody({
       {ticket.status.label !== BLANK_STATUS && (
         <section className="rounded-xl border border-gray-200 bg-white p-5">
           <h2 className="mb-3 text-sm font-semibold text-gray-800">Comments</h2>
-          <CommentThread ticketId={ticket.id} initialComments={ticket.comments} onGone={onGone} />
+          <CommentThread ticketId={ticket.id} initialComments={ticket.comments} onGone={onGone} canHandle={canHandle(ticket, user)} />
         </section>
       )}
     </div>

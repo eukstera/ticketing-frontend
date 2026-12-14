@@ -8,6 +8,9 @@ import { getErrorMessage, isAbortError } from '@/lib/api'
 import { btnPrimary, btnSecondary } from '@/lib/styles'
 import { toast } from '@/components/Toast'
 import Modal from '@/components/ui/Modal'
+import HelpersPicker, { withoutLead } from '@/components/handlers/HelpersPicker'
+import { useUser } from '@/hooks/useUser'
+import { isAdmin } from '@/lib/auth'
 import Avatar from '@/components/ui/Avatar'
 import ErrorState from '@/components/ui/ErrorState'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -16,7 +19,8 @@ interface Props {
   isOpen: boolean
   ticketId: number | null
   onClose: () => void
-  onAssign: (ticketId: number, userId: number) => Promise<void>
+  /** buddyIds is only passed when a Section Head picked helpers. */
+  onAssign: (ticketId: number, userId: number, buddyIds?: number[]) => Promise<void>
 }
 
 // Mounted only while open (and per ticket), so search/selection/loading state
@@ -38,6 +42,9 @@ function AssignModalContent({
   const [search, setSearch] = useState('')
   const [employees, setEmployees] = useState<Employee[]>([])
   const [selected, setSelected] = useState<Employee | null>(null)
+  const [buddyIds, setBuddyIds] = useState<number[]>([])
+  // Only a Section Head handing the ticket to someone may add helpers (staff get a 403).
+  const canPickHelpers = isAdmin(useUser())
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [assigning, setAssigning] = useState(false)
@@ -78,7 +85,9 @@ function AssignModalContent({
     if (!selected) return
     setAssigning(true)
     try {
-      await onAssign(ticketId, selected.id)
+      const helpers = canPickHelpers ? withoutLead(buddyIds, selected.id) : []
+      if (helpers.length > 0) await onAssign(ticketId, selected.id, helpers)
+      else await onAssign(ticketId, selected.id)
       toast(`Ticket assigned to ${selected.first_name} ${selected.last_name}`)
       onClose()
     } catch (err) {
@@ -115,6 +124,12 @@ function AssignModalContent({
       }
     >
       <p className="px-3 pb-2 text-sm text-gray-500">Search and select an employee to assign</p>
+
+      {canPickHelpers && !loading && !loadError && (
+        <div className="px-3 pb-2">
+          <HelpersPicker employees={employees} value={buddyIds} onChange={setBuddyIds} leadId={selected?.id} disabled={assigning} />
+        </div>
+      )}
 
       <div className="px-3 pb-2">
         <div className="flex items-center gap-2 border border-gray-300 rounded-lg px-3 py-2 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/30">

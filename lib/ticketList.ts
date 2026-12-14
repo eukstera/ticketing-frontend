@@ -35,6 +35,8 @@ export interface TicketListParams {
   take_late: boolean
   /** Only tickets with an unanswered follow-up from the requester. */
   follow_up: boolean
+  /** Only tickets whose lead has an open help request. */
+  help_needed: boolean
 }
 
 export const EMPTY_LIST_PARAMS: TicketListParams = {
@@ -51,6 +53,7 @@ export const EMPTY_LIST_PARAMS: TicketListParams = {
   dir: DEFAULT_DIR,
   take_late: false,
   follow_up: false,
+  help_needed: false,
 }
 
 // ---- URL <-> params ---------------------------------------------------------
@@ -85,6 +88,7 @@ export function parseListParams(sp: URLSearchParams): TicketListParams {
     dir: dir === 'asc' || dir === 'desc' ? dir : DEFAULT_DIR,
     take_late: sp.get('take_late') === '1',
     follow_up: sp.get('follow_up') === '1',
+    help_needed: sp.get('help_needed') === '1',
   }
 }
 
@@ -104,6 +108,7 @@ export function serializeListParams(p: TicketListParams): string {
   if (p.dir !== DEFAULT_DIR) sp.set('dir', p.dir)
   if (p.take_late) sp.set('take_late', '1')
   if (p.follow_up) sp.set('follow_up', '1')
+  if (p.help_needed) sp.set('help_needed', '1')
   return sp.toString()
 }
 
@@ -117,7 +122,8 @@ export function hasActiveFilters(p: TicketListParams): boolean {
     p.date_from ||
     p.date_to ||
     p.take_late ||
-    p.follow_up
+    p.follow_up ||
+    p.help_needed
   )
 }
 
@@ -233,6 +239,7 @@ export function buildListQuery(
   if (p.date_to) q.set('date_to', p.date_to)
   if (p.take_late) q.set('take_late', '1')
   if (p.follow_up) q.set('follow_up', '1')
+  if (p.help_needed) q.set('help_needed', '1')
   q.set('sort', p.sort)
   q.set('dir', p.dir)
   return q

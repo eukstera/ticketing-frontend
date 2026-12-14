@@ -24,6 +24,7 @@ import { Skeleton, TableSkeleton } from '@/components/ui/Skeleton'
 import { toast } from '@/components/Toast'
 import { useAuthGuard } from '@/hooks/useAuthGuard'
 import { useUser } from '@/hooks/useUser'
+import { canHandle } from '@/lib/handlers'
 import { useJobOrderDownload } from '@/hooks/useJobOrderDownload'
 import { usePrintBlankJobOrder } from '@/hooks/usePrintBlankJobOrder'
 import { useTicketListParams } from '@/hooks/useTicketListParams'
@@ -217,9 +218,10 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
     refresh()
   }
 
-  async function handleAssignSubmit(ticketId: number, userId: number) {
+  async function handleAssignSubmit(ticketId: number, userId: number, buddyIds?: number[]) {
     try {
-      await assignTicket(ticketId, userId)
+      if (buddyIds?.length) await assignTicket(ticketId, userId, buddyIds)
+      else await assignTicket(ticketId, userId)
     } catch (err) {
       if (isTicketGone(err)) return ticketGone()
       throw err
@@ -382,6 +384,8 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
           onTakeLateChange={mode === 'department' ? value => update({ take_late: value }) : undefined}
           followUp={params.follow_up}
           onFollowUpChange={mode === 'department' ? value => update({ follow_up: value }) : undefined}
+          helpNeeded={params.help_needed}
+          onHelpNeededChange={mode === 'department' ? value => update({ help_needed: value }) : undefined}
         />
         )}
 
@@ -552,6 +556,10 @@ export default function TicketListPage({ mode }: { mode: Mode }) {
         ticketId={commentsTicketId}
         onClose={() => setCommentsTicketId(null)}
         onCommentAdded={refresh}
+        canHandle={(() => {
+          const row = rowOf(commentsTicketId)
+          return !!row && canHandle(row, user)
+        })()}
         onGone={() => {
           setCommentsTicketId(null)
           ticketGone()

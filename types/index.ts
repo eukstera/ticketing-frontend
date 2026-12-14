@@ -33,7 +33,34 @@ export interface DateActivity {
   remarks?: string | null
 }
 
-export interface DepartmentTicket extends TicketClocks {
+/** Who works a ticket: the one lead (the assignee) plus up to 5 buddies. */
+export interface Handler {
+  id: number
+  name: string
+  role: 'lead' | 'buddy'
+  /** How a buddy joined: 'request' or 'assigned' (the lead is 'assigned'). */
+  added_via: string
+  added_at: string
+}
+
+/** The lead's open call for help on a ticket; null when none. */
+export interface HelpRequest {
+  id: number
+  note: string | null
+  requested_by: string | { id: number; name: string } | null
+  created_at: string
+}
+
+/** What list rows and the detail say about the buddy system (all optional: an older API has none). */
+export interface TicketBuddyFlags {
+  /** The signed-in user is the lead / a buddy of this ticket. */
+  is_lead?: boolean
+  is_buddy?: boolean
+  /** The API's say on Complete: lead or buddy, in a status that allows it. Absent on an older server. */
+  can_complete?: boolean
+}
+
+export interface DepartmentTicket extends TicketClocks, TicketBuddyFlags {
   id: number
   ticket_number: string
   type_of_tech_support: string | null
@@ -67,6 +94,8 @@ export interface DepartmentTicket extends TicketClocks {
   /** Where the confirmation email goes (staff only). null = none on file; undefined = an older server. */
   requester_email?: string | null
   priority_sla?: number | null
+  /** List rows: whether a help request is open (the detail carries the request itself). */
+  open_help_request?: boolean
   comments_count?: number
   /** The void (who, when, remarks = the reason) for a Void row; null otherwise. */
   void_activity?: FalseAlarmActivity | null
@@ -275,7 +304,7 @@ export interface HoldInfo {
   held_by: { id: number; name: string }
 }
 
-export interface TicketDetail extends TicketClocks {
+export interface TicketDetail extends TicketClocks, TicketBuddyFlags {
   id: number
   ticket_number: string
   department: { id: number; name: string }
@@ -287,17 +316,24 @@ export interface TicketDetail extends TicketClocks {
   /** The API's say on the Put on hold / Resume buttons for this user. */
   can_hold?: boolean
   can_resume?: boolean
+  /** The API's say on replying to the requester (the chat endpoint answers the same). */
+  can_reply?: boolean
   priority: { id: number; level: string; sla_days: number }
   type: 'IT' | 'Engineering'
   details: TicketDetails
   /** Requestor-portal tickets only carry a name. */
   requester: PersonRef | { name: string }
   assignee: PersonRef | null
+  /** The lead first, then the buddies. */
+  handlers?: Handler[]
+  open_help_request?: HelpRequest | null
   is_overdue: boolean
   due_at: string | null
   timeline: {
     id: number
-    category: 'Requested Date' | 'Assigned Date' | 'Completed Date' | 'False Alarm Date' | 'Reopened Date' | 'Confirmed Date' | 'Disputed Date' | 'Auto-closed Date' | 'Blank JO Printed Date' | 'Filled In Date' | 'Void Date' | 'On Hold Date' | 'Resumed Date'
+    /** The timeline category's id (15 Help Requested, 16 Helper Joined, 17 Helper Removed). */
+    category_id?: number
+    category: 'Requested Date' | 'Assigned Date' | 'Completed Date' | 'False Alarm Date' | 'Reopened Date' | 'Confirmed Date' | 'Disputed Date' | 'Auto-closed Date' | 'Blank JO Printed Date' | 'Filled In Date' | 'Void Date' | 'On Hold Date' | 'Resumed Date' | 'Help Requested Date' | 'Helper Joined Date' | 'Helper Removed Date'
     user: string | null
     created_at: string
     remarks?: string | null

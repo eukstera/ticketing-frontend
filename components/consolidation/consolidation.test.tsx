@@ -180,6 +180,30 @@ describe('preview table', () => {
     expect(renderToString(<PreviewTable tickets={[ticket()]} />)).toContain('Yes')
   })
 
+  it('names the helpers under the lead, in join order', () => {
+    const handlers = [
+      { id: 1, name: 'Ben Reyes', role: 'lead' as const },
+      { id: 2, name: 'Cora Diaz', role: 'buddy' as const },
+      { id: 3, name: 'Dan Lim', role: 'buddy' as const },
+    ]
+    const html = renderToString(<PreviewTable tickets={[ticket({ handlers })]} />)
+    expect(html).toContain('Ben Reyes')
+    expect(html).toContain('+ Cora Diaz, Dan Lim')
+    expect(html.indexOf('Ben Reyes')).toBeLessThan(html.indexOf('Cora Diaz'))
+  })
+
+  it('shows no helper line without buddies or without the field', () => {
+    const leadOnly = [{ id: 1, name: 'Ben Reyes', role: 'lead' as const }]
+    expect(renderToString(<PreviewTable tickets={[ticket({ handlers: leadOnly })]} />)).not.toContain('+ ')
+    expect(renderToString(<PreviewTable tickets={[ticket({ handlers: [] })]} />)).not.toContain('+ ')
+    expect(renderToString(<PreviewTable tickets={[ticket()]} />)).not.toContain('+ ')
+  })
+
+  it('shows no helper line on an untaken ticket', () => {
+    const html = renderToString(<PreviewTable tickets={[ticket({ handled_by: null, handlers: [] })]} />)
+    expect(html).not.toContain('+ ')
+  })
+
   it('dims rows while refreshing', () => {
     expect(renderToString(<PreviewTable tickets={[ticket()]} refreshing />)).toContain('opacity-60')
   })

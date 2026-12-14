@@ -21,6 +21,8 @@ export default function FilterPills({
   onTakeLateChange,
   followUp = false,
   onFollowUpChange,
+  helpNeeded = false,
+  onHelpNeededChange,
 }: {
   statusPills: StatusPill[]
   priorityPills: PriorityPill[]
@@ -34,6 +36,9 @@ export default function FilterPills({
   /** Only tickets with an unanswered follow-up (follow_up=1). */
   followUp?: boolean
   onFollowUpChange?: (value: boolean) => void
+  /** Only tickets whose lead has an open help request (help_needed=1). */
+  helpNeeded?: boolean
+  onHelpNeededChange?: (value: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -136,6 +141,18 @@ export default function FilterPills({
             }`}
           >
             Follow-up
+          </button>
+        )}
+        {onHelpNeededChange && (
+          <button
+            type="button"
+            onClick={() => onHelpNeededChange(!helpNeeded)}
+            aria-pressed={helpNeeded}
+            className={`whitespace-nowrap px-3.5 py-1.5 rounded-full border text-sm font-medium transition ${FOCUS_RING} bg-violet-50 text-violet-800 border-violet-300 ${
+              helpNeeded ? 'ring-2 ring-offset-1 ring-violet-400' : 'opacity-90 hover:opacity-100'
+            }`}
+          >
+            Help needed
           </button>
         )}
       </div>

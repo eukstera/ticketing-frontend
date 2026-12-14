@@ -71,6 +71,8 @@ export interface ConsolidationTicket {
   priority: string | null
   status: string
   handled_by: string | null
+  /** The lead first, then the buddies in join order; [] when untaken. Absent on an older API. */
+  handlers?: { id: number; name: string; role: 'lead' | 'buddy' }[]
   completed_at: string | null
   resolution_minutes: number | null
   within_sla: boolean | null

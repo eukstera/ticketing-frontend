@@ -31,6 +31,8 @@ export interface CreateTicketPayload {
   name_of_area: string
   remarks: string
   assigned_user: number
+  /** Optional helpers (buddies) of the ticket; left out when none. At most BUDDY_CAP. */
+  buddy_ids?: number[]
   priority: number
   requestor: string
   /** Where the confirmation email goes; left out when blank. */
@@ -45,8 +47,9 @@ async function fetchTicketList(
   counts?: ListCounts,
   signal?: AbortSignal
 ): Promise<TicketListResult> {
-  // take_late and follow_up are only for the department list.
-  const sent = endpoint === '/getMyTickets' ? { ...params, take_late: false, follow_up: false } : params
+  // take_late, follow_up and help_needed are only for the department list.
+  const sent =
+    endpoint === '/getMyTickets' ? { ...params, take_late: false, follow_up: false, help_needed: false } : params
   const res = await api.get<RawTicketListResponse>(
     `${endpoint}?${buildListQuery(sent, counts).toString()}`,
     { signal }
@@ -149,8 +152,8 @@ export function resumeTicket(ticketId: number, note?: string) {
   )
 }
 
-export function assignTicket(ticketId: number, userId: number) {
-  return api.post(`/tickets/${ticketId}/assign`, { user_id: userId })
+export function assignTicket(ticketId: number, userId: number, buddyIds: number[] = []) {
+  return api.post(`/tickets/${ticketId}/assign`, buddyIds.length ? { user_id: userId, buddy_ids: buddyIds } : { user_id: userId })
 }
 
 // "Take ticket": any employee of the handling department may self-assign.

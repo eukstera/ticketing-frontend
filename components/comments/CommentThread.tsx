@@ -31,6 +31,7 @@ export default function CommentThread({
   initialComments,
   onChanged,
   onGone,
+  canHandle = false,
   className = '',
 }: {
   ticketId: number
@@ -39,11 +40,13 @@ export default function CommentThread({
   onChanged?: () => void
   /** The ticket was deleted (a 404): the parent shows that instead of a comment error. */
   onGone?: () => void
+  /** The user is the lead or a buddy of this ticket: a Section Secretary who is a buddy may comment. */
+  canHandle?: boolean
   className?: string
 }) {
   const currentUser = useUser()
   const admin = isAdmin(currentUser)
-  const readOnly = isEncoder(currentUser)
+  const readOnly = isEncoder(currentUser) && !canHandle
 
   const [comments, setComments] = useState<TicketComment[] | null>(initialComments ?? null)
   const [loadError, setLoadError] = useState('')

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-16 — Buddy system: more than one handler on a ticket
+
+**Needs the API's buddy system (migrations `create_buddy_system_tables` and `add_help_date_categories`, help requests, buddies, `GET /help-events`, `help_needed=1`, `buddy_ids`, `handlers` on Consolidation rows). Release the API first and run `migrate --force`.**
+
+- **Handlers on the ticket:** a Handlers section shows the lead and the helpers. The lead can "Ask for help" with an optional note (255 characters) and sees "Waiting for a helper…" with Cancel. Other department staff, the Section Secretary included, see "<lead> needs a hand" with Accept. A Section Head can "Add handler" (up to 5 helpers) and remove one; a helper can Leave.
+- **Helpers when assigning:** an optional Helpers picker on Create Ticket, on a Section Head's Assign and on filling in a blank job order (`buddy_ids`). Changing the lead says the current lead stays on as a helper.
+- **Lists and reports:** "Help needed" and "Helper" pills on Department Tickets, a "Help needed" filter pill (`help_needed=1`), and helpers listed under the lead in the Consolidation preview. Help is shown in violet, apart from Pending's orange.
+
+- **Who may handle:** a ticket has one lead (the assignee) plus up to 5 buddies, with the same rights. Complete and the comment box now accept the lead or a buddy (a Section Secretary only as a buddy). Hold, resume and the chat reply still follow the API's `can_hold`, `can_resume` and `can_reply`.
+- **Help requests:** `lib/handlers.ts` holds the rules (`canHandle`, `canRequestHelp`, `canAcceptHelp`, `canManageBuddies`, a cap of 5) and the calls. A 409 on a request reads "A help request is already open" or "Help can only be requested on Processing, Overdue or Pending tickets", by the server's words; accepting too late reads "Someone already accepted".
+- **Bell and alarm:** a new help feed joins the follow-up feed. "Help needed on <no>: <note>" and "You were added as helper on <no>" ring the new-ticket sound; "<name> joined <no> as helper" is quiet. A help request has an Accept button in the bell.
+- **Timeline:** "Help requested", "Helper joined" and "Helper removed" entries with their own icons.
+
 ## 2026-12-15 — Conversation with the requester, and follow-ups
 
 **Needs the API's chat (ce07666: GET and POST /tickets/{id}/messages, GET /tickets/follow-ups, `follow_up_pending`, `messages_count`, `follow_up=1`, `overview.follow_ups`) and `sound_followup` (b78b704). Release the API first.**
